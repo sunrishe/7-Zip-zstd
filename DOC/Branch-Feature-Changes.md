@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `SR v1.0.0` | 功能 | 新增流式智能解压与单 TAR 处理 |
 | `SR v1.1.0` | 功能 | 新增可配置的右键菜单压缩格式 |
+| `SR v1.2.0` | 功能 | Windows 安装器安全升级，使用 Restart Manager 或安全延迟替换完成文件更新 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -134,3 +135,34 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 注册表默认值与持久化：`CPP/7zip/UI/Common/ZipRegistry.cpp`
 - 共享压缩调用：`CPP/7zip/UI/Common/CompressCall.cpp`
 - 回归测试：`tests/context-menu-formats.test`、`tests/manual-smoke.md`
+
+## 功能三：Windows 安装器安全升级
+
+### 文件占用与 Restart Manager
+
+- 通过动态加载 `Rstrtmgr.dll` 解析 Restart Manager 函数，不静态导入 Restart Manager API。
+- 检测正在占用待替换文件的应用程序，并在提示中显示应用名称和仍有效的 PID。
+- 弹窗前过滤已经退出的 PID。
+- 每次点击“重试”都重新创建 Restart Manager session 并重新注册资源。
+- 重试时重新计算应用是否可安全关闭/重启；用户明确选择手工重试后，保留手工重试模式。
+- `OpenProcess` 因权限不足失败时，按进程仍存活处理。
+- 占用处理逻辑拆分到 `C/Util/7zipInstall/7zipInstallRestart.c/.h`，主安装器只负责安装流程控制。
+
+### 升级替换流程
+
+- 能安全释放占用时，优先原地替换已安装文件。
+- Shell 扩展被占用时优先重启 Explorer，避免要求重启电脑。
+- 对可由 Restart Manager 重启的应用，提示未保存数据可能丢失，并让用户选择自动关闭/重启。
+- 对无法自动重启的应用，列出名称和 PID，要求用户手动关闭后点击“重试”。
+- 用户取消或仍无法替换时，通过 `MoveFileEx` 安排重启后替换，并告知用户无需重新安装。
+- 无法安排重启后替换时报告真实错误，不假报成功。
+- 更换安装目录时保留旧安装直到新安装成功，成功后清理旧目录；旧文件仍被占用时安排重启后删除。
+- 支持升级时替换 `7-zip.dll` 等 Shell 扩展 DLL，并刷新 Explorer 注册，无需先卸载再安装。
+
+### 相关实现与测试
+
+- 安装器主流程：`C/Util/7zipInstall/7zipInstall.c`
+- Restart Manager 与占用释放：`C/Util/7zipInstall/7zipInstallRestart.c/.h`
+- 构建集成：`C/Util/7zipInstall/7zipInstall.dsp`、`C/Util/7zipInstall/makefile`
+- 回归检查：`tests/check-installer-imports.ps1`
+- 手工场景：`tests/manual-smoke.md`
