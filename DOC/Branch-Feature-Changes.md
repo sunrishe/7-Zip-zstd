@@ -10,6 +10,7 @@
 | `SR v1.1.0` | 功能 | 新增可配置的右键菜单压缩格式 |
 | `SR v1.2.0` | 功能 | Windows 安装器安全升级，使用 Restart Manager 或安全延迟替换完成文件更新 |
 | `SR v1.3.0` | 功能 | 统一各新增压缩格式的默认为“标准”等级 |
+| `SR v1.4.0` | 功能 | File Manager 支持按 Esc 关闭主窗口 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -206,3 +207,18 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 右键菜单参数转发：`CPP/7zip/UI/Common/CompressCall.cpp`
 - GZip 默认等级：`CPP/7zip/Archive/GzHandler.cpp`
 - codec 默认等级：`CPP/7zip/Compress/ZstdEncoder.h`、`BrotliEncoder.h`、`Lz4Encoder.h`、`Lz5Encoder.h`、`LizardEncoder.h`
+
+## 功能四：File Manager 按 Esc 关闭窗口
+
+- File Manager 主窗口的加速键新增 `VK_ESCAPE` 到 `IDM_CLOSE_BY_ESC` 的映射。
+- 普通状态下按 `Esc` 会发送 `WM_CLOSE`，继续执行原有的状态保存、拖放注销、窗口信息保存和退出流程。
+- 当焦点位于路径编辑框、组合框，或文件列表的内联重命名编辑框时，主消息循环不会先把 `Esc` 翻译为关闭命令，而是交给当前编辑控件取消编辑。
+- 模态对话框和消息框使用各自的消息循环，仍然优先处理 `Esc`，不会触发主窗口关闭。
+
+相关实现：
+
+- 加速键表：`CPP/7zip/UI/FileManager/resource.rc`
+- 消息循环与编辑态判断：`CPP/7zip/UI/FileManager/FM.cpp`
+- `Esc` 关闭命令处理：`CPP/7zip/UI/FileManager/MyLoadMenu.cpp`
+- 主窗口关闭流程：`CPP/7zip/UI/FileManager/FM.cpp`
+- 手工验证：`tests/manual-smoke.md`

@@ -23,6 +23,11 @@ reliably from the command-line test suite.
       `.tar.liz`, and `.tar.7z` files directly in the File Manager. Verify the
       tar contents open without a memory-allocation error, including archives
       with only one root-level tar member.
+- [ ] Press Esc in the File Manager main window when no edit control has
+      focus, and verify it closes normally.
+- [ ] Press Esc while editing the path bar and while renaming a list item
+      inline; verify the window stays open and the edit is cancelled.
+      Inside a modal dialog, verify Esc still cancels only that dialog.
 
 ## Explorer Context Menu
 

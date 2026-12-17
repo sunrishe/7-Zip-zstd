@@ -579,6 +579,25 @@ static void ErrorMessage(const char *s)
 #define NT_CHECK_FAIL_ACTION ErrorMessage("Unsupported Windows version"); return 1;
 #endif
 
+static bool IsEditOrComboControl(HWND hWnd)
+{
+  if (!hWnd)
+    return false;
+  TCHAR className[64];
+  if (::GetClassName(hWnd, className, Z7_ARRAY_SIZE(className)) == 0)
+    return false;
+  return lstrcmpi(className, TEXT("Edit")) == 0
+      || lstrcmpi(className, TEXT("ComboBox")) == 0
+      || lstrcmpi(className, TEXT("ComboLBox")) == 0;
+}
+
+static bool IsEditEscapeMessage(const MSG &msg)
+{
+  // Let the focused edit/combo control handle Escape instead of the close accelerator.
+  return msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE
+      && IsEditOrComboControl(::GetFocus());
+}
+
 static int WINAPI WinMain2(int nCmdShow)
 {
   g_RAM_Size_Defined = NSystem::GetRamSize(g_RAM_Size);
@@ -753,7 +772,7 @@ static int WINAPI WinMain2(int nCmdShow)
     HACCEL hAccels = LoadAcceleratorsW(g_hInstance, MAKEINTRESOURCEW(IDR_ACCELERATOR1));
     while (GetMessageW(&msg, NULL, 0, 0))
     {
-      if (TranslateAcceleratorW(g_HWND, hAccels, &msg) == 0)
+      if (IsEditEscapeMessage(msg) || TranslateAcceleratorW(g_HWND, hAccels, &msg) == 0)
       {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
@@ -766,7 +785,7 @@ static int WINAPI WinMain2(int nCmdShow)
     HACCEL hAccels = LoadAccelerators(g_hInstance, MAKEINTRESOURCE(IDR_ACCELERATOR1));
     while (GetMessage(&msg, NULL, 0, 0))
     {
-      if (TranslateAccelerator(g_HWND, hAccels, &msg) == 0)
+      if (IsEditEscapeMessage(msg) || TranslateAccelerator(g_HWND, hAccels, &msg) == 0)
       {
         // if (g_Hwnd != NULL || !IsDialogMessage(g_Hwnd, &msg))
         // if (!IsDialogMessage(g_Hwnd, &msg))

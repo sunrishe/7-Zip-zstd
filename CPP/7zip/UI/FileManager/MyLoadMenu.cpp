@@ -815,6 +815,13 @@ bool OnMenuCommand(HWND hWnd, unsigned id)
 
   switch (id)
   {
+    case IDM_CLOSE_BY_ESC:
+    {
+      // The main message loop leaves Escape to focused edit/combo controls.
+      SendMessage(hWnd, WM_CLOSE, 0, 0);
+      break;
+    }
+
     // File
     case IDCLOSE:
       // SendMessage(hWnd, WM_ACTIVATE, MAKEWPARAM(WA_INACTIVE, 0), (LPARAM)hWnd);
