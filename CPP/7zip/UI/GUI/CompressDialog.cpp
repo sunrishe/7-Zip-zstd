@@ -878,7 +878,7 @@ void CCompressDialog::OnAddItems()
   }
 
   if (changed)
-    RefreshItemList();
+    UpdateArchiveNameForItemList();
 }
 
 void CCompressDialog::OnRemoveItems()
@@ -901,7 +901,7 @@ void CCompressDialog::OnRemoveItems()
   for (unsigned i = indices.Size(); i != 0;)
     Info.CensorPaths.Delete(indices[--i]);
 
-  RefreshItemList();
+  UpdateArchiveNameForItemList();
 }
 
 void CCompressDialog::OnDropFiles(HDROP hDrop)
@@ -924,7 +924,35 @@ void CCompressDialog::OnDropFiles(HDROP hDrop)
 
   ::DragFinish(hDrop);
   if (changed)
-    RefreshItemList();
+    UpdateArchiveNameForItemList();
+}
+
+void CCompressDialog::UpdateArchiveNameForItemList()
+{
+  RefreshItemList();
+  if (Get_ArcInfoEx().Is_SingleStream())
+    SetArchiveName2();
+}
+
+bool CCompressDialog::IsAutoTarNeeded()
+{
+  const CArcInfoEx &ai = Get_ArcInfoEx();
+  if (!ai.Is_SingleStream() || IsSFX())
+    return false;
+
+  unsigned numItems = 0;
+  bool isDir = false;
+  FOR_VECTOR (i, Info.CensorPaths)
+  {
+    const NWildcard::CCensorPath &cp = Info.CensorPaths[i];
+    if (!cp.Include)
+      continue;
+    numItems++;
+    NFind::CFileInfo fileInfo;
+    if (fileInfo.Find(us2fs(cp.Path)) && fileInfo.IsDir())
+      isDir = true;
+  }
+  return numItems > 1 || isDir;
 }
 
 void CCompressDialog::InitScroll()
@@ -1510,11 +1538,6 @@ void CCompressDialog::OnOK()
       ShowErrorMessageHwndRes(*this, IDS_COMPRESS_NO_ITEMS);
       return;
     }
-    if (Get_ArcInfoEx().Flags_KeepName() && numItems != 1)
-    {
-      ShowErrorMessageHwndRes(*this, IDS_COMPRESS_SINGLE_STREAM_MULTI);
-      return;
-    }
   }
 
   _password1Control.GetText(Info.Password);
@@ -1936,6 +1959,8 @@ UString CCompressDialog::GetTargetExtension()
   if (IsSFX())
     return UString(L"exe");
   const CArcInfoEx &ai = Get_ArcInfoEx();
+  if (ai.Is_SingleStream() && IsAutoTarNeeded())
+    return ai.GetTarExt();
   UString extension = ai.GetMainExt();
   if (ai.Flags_HashHandler())
   {

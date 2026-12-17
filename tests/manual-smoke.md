@@ -37,8 +37,9 @@ reliably from the command-line test suite.
 - [ ] Configure a non-default level, dictionary, thread count, and memory
       limit, then create an archive through the direct context menu. Verify
       the resulting archive method properties with `7z l -slt`.
-- [ ] Verify single-stream formats are used with one file and that tar/wim
-      work with multiple selected files or a folder.
+- [ ] Verify single-stream direct context-menu entries keep the original
+      extension for one regular file and use the short TAR alias (for example
+      `.zst` → `.tzst`) for multiple files or a folder.
 - [ ] Verify Smart Extract and Smart Extract to Desktop are present according
       to the configured flag defaults.
 - [ ] Start with a fresh settings key and with a pre-existing
@@ -68,6 +69,9 @@ reliably from the command-line test suite.
 - [ ] Manually edit the archive name, switch formats, and verify the manual
       base is retained while the old target extension is replaced. Confirm OK
       with an existing manual name still follows the update mode.
+- [ ] With multiple files or a folder and a single-stream format selected,
+      verify the automatic target extension uses the short TAR alias. With a
+      single regular file it remains the original single-stream extension.
 
 ## Add to Archive File List
 
@@ -82,8 +86,11 @@ reliably from the command-line test suite.
 - [ ] Remove all rows and verify OK is rejected instead of creating an empty
       archive.
 - [ ] Add a second item while a single-stream format such as gzip is selected,
-      verify the dialog asks for a multi-file format, then switch to 7z or zip
-      and verify the archive is created.
+      verify the target extension changes from `.gz` to `.tgz`; remove it again
+      and verify it changes back to `.gz`. Create the archive with multiple
+      items and verify the result is a gzip-compressed TAR.
+- [ ] Open "Add to Archive" with multiple files selected and verify all
+      update-enabled formats, including single-stream formats, are available.
 - [ ] Cancel after adding or removing rows and verify no archive is created and
       the original selection is unchanged.
 - [ ] Use a work area or display scaling where the full dialog is taller than

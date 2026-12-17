@@ -1047,14 +1047,19 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
       MyInsertMenu(popupMenu, subIndex++, currentCommandID++, s, bitmap);
     }
 
+    const bool useTarExtension = areDirs || fileNames->Size() > 1;
+
     for (unsigned i = 0; i < Z7_ARRAY_SIZE(NCompressFormats::kFormats); i++)
     {
       const NCompressFormats::CFormat &format = NCompressFormats::kFormats[i];
       if ((contextMenuFlags & format.Flag) == 0)
         continue;
 
+      const char *extension = format.Extension;
+      if (useTarExtension && format.TarExtension)
+        extension = format.TarExtension;
       UString arcName_format = GetUniqueArchiveName(
-          arcFolder, arcName, UString(format.Extension));
+          arcFolder, arcName, UString(extension));
       if (arcName_format.IsEqualTo_NoCase(fs2us(fi0.Name)))
         continue;
 
@@ -1063,7 +1068,7 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
       {
         arcName_format_Show = arcName_Show;
         arcName_format_Show.Add_Dot();
-        arcName_format_Show += format.Extension;
+        arcName_format_Show += extension;
       }
 
       CCommandMapItem cmi;
@@ -1078,7 +1083,7 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
       cmi.Verb += format.ArcType;
       cmi.ArcName = arcName_format;
       cmi.ArcType = format.ArcType;
-      cmi.ArcExtension = format.Extension;
+      cmi.ArcExtension = extension;
       LangString(IDS_CONTEXT_COMPRESS_TO, s);
       MyFormatNew_ReducedName(s, arcName_format_Show);
       cmi.UserString = s;

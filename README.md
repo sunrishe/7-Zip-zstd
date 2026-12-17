@@ -204,6 +204,13 @@ Please don’t open a new issue. Instead, contact the antivirus vendor and ask t
 7z x -so test.tar.zst | 7z l -si -ttar
 -> show contents of zstd compressed tar archive test.tar.zst
 
+# Single-stream formats automatically add a TAR layer for multiple files/folders:
+7z a archive.zst file1 file2
+-> reads file1 and file2 and creates archive.tzst (TAR inside Zstandard)
+7z a archive.zst file1
+-> creates archive.zst (raw single stream)
+# Short TAR aliases: .tgz .tbz2 .txz .tbr .tliz .tlz4 .tlz5 .tzst
+
 7z x -so test.tar.lz | 7z l -si -ttar
 -> show contents of lzip compressed tar archive test.tar.lz
 

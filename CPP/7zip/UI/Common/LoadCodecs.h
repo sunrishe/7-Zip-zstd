@@ -185,6 +185,18 @@ struct CArcInfoEx
       return UString();
     return Exts[0].Ext;
   }
+
+  #ifndef Z7_SFX
+  bool Is_SingleStream() const { return UpdateEnabled && Flags_KeepName(); }
+
+  UString GetTarExt() const
+  {
+    UString ext("t");
+    ext += GetMainExt();
+    return ext;
+  }
+  #endif
+
   int FindExtension(const UString &ext) const;
   
   bool Is_7z()    const { return Name.IsEqualTo_Ascii_NoCase("7z"); }

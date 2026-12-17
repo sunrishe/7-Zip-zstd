@@ -100,6 +100,36 @@ test context-menu-formats--single-stream \
   set _ OK
 } -result OK
 
+test context-menu-formats--tar-extensions \
+    {multi-file and directory context menus select short tar extensions} -body {
+  variable context_menu_repo_root
+  set formatsPath [file join $context_menu_repo_root CPP 7zip UI Explorer CompressFormats.h]
+  set f [open $formatsPath rb]
+  try {
+    set formatsSource [read $f]
+  } finally {
+    close $f
+  }
+  foreach ext {tbr tbz2 tgz tlz4 tlz5 tliz txz tzst} {
+    if {[string first "\"$ext\"" $formatsSource] < 0} {
+      error "missing context-menu tar extension: $ext"
+    }
+  }
+  set menuPath [file join $context_menu_repo_root CPP 7zip UI Explorer ContextMenu.cpp]
+  set f [open $menuPath rb]
+  try {
+    set menuSource [read $f]
+  } finally {
+    close $f
+  }
+  foreach marker {useTarExtension format.TarExtension} {
+    if {[string first $marker $menuSource] < 0} {
+      error "context menu does not select the tar extension: $marker"
+    }
+  }
+  set _ OK
+} -result OK
+
 test context-menu-formats--multiple-items \
     {tar and wim context menu formats accept multiple files} -body {
   variable context_menu_tmpdir

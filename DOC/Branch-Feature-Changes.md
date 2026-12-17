@@ -14,6 +14,7 @@
 | `SR v1.5.0` | 功能 | 归档目标名避让重名并保留单 TAR 源文件的名称 |
 | `SR v1.6.0` | 功能 | 统一右键菜单、对话框、SFX、Hash、File Manager 和 Far 的归档命名规则 |
 | `SR v1.7.0` | 功能 | “添加到压缩包”支持文件列表、添加、删除和拖放 |
+| `SR v1.8.0` | 功能 | 单流格式对多个条目或目录自动创建 TAR 后压缩 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -128,7 +129,7 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 
 - Explorer 和 File Manager 各自独立显示并保存菜单项开关状态。
 - 通过右键菜单压缩时，复用对应格式已经保存的压缩参数，以及手动压缩使用的共享参数构建逻辑。
-- `.tar` 和 `.wim` 支持多条目创建；单流压缩格式不静默套用多条目语义。
+- `.tar` 和 `.wim` 支持多条目创建；可创建的单流格式按下文“功能七：单流格式自动 TAR 封装”的规则处理单个文件和多个条目。
 - 可见菜单文案由 `IDS_CONTEXT_COMPRESS_TO` 加 `{0}` 构成，通过语言文件本地化，不在 `.rc` 中写死中文。
 
 ### 相关实现与测试
@@ -172,45 +173,6 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 回归检查：`tests/check-installer-imports.ps1`
 - 手工场景：`tests/manual-smoke.md`
 
-## 默认压缩参数与默认等级
-
-下表适用于命令行直接创建、右键菜单直接创建，以及没有保存过格式参数的情况。默认值来自各格式 handler/codec 的初始值。
-
-| 格式 | 默认方法 | 默认等级 | 默认线程 | 其他默认值 |
-| --- | --- | --- | --- | --- |
-| `7z` | LZMA2 | 5 | 自动（按 CPU） | 字典 32 MiB，默认 solid；等级 0 使用 Copy |
-| `zip` | Deflate | 5 | 自动（按 CPU、文件数和内存限制） | 等级 0 使用 Store，失败时可回退 Store |
-| `gz` | Deflate | 7 | 单线程 | 等级低于 7 时写 Fastest 标志 |
-| `bz2` | BZip2 | 5 | 自动（按 CPU） | 块大小约 900 KiB，1 pass |
-| `xz` | LZMA2 | 5 | 自动（按 CPU） | 字典 32 MiB，校验 CRC32 |
-| `zst` | Zstd | 11 | 自动（按 CPU） | 写入字典 ID 和 checksum 标志 |
-| `br` | Brotli | 6 | 单线程 | 原始 `.br` 使用单线程 |
-| `lz4` | LZ4 | 6 | 1 线程 | 等级范围 1..12 |
-| `lz5` | LZ5 | 7 | 自动（按 CPU） | 等级范围 1..15 |
-| `liz` | Lizard | 15 | 自动（按 CPU） | 15 是 M1/FastLZ4 的标准等级 |
-| `tar` | 不压缩 | 不适用 | 不适用 | 默认 GNU tar 风格 |
-| `wim` | 不压缩 | 不适用 | 不适用 | 头部和资源均未压缩 |
-
-默认等级对应“添加到压缩包”对话框中各格式压缩等级的“标准”项：
-
-- 7z、zip、bzip2、xz 的标准等级是 5；gzip 的标准等级是 7。
-- Zstandard 的标准等级是 11，Brotli 是 6，LZ4 是 6，LZ5 是 7，Lizard M1 是 15。
-- Lizard M2/M3/M4 的标准等级分别是 25/35/45。
-- 新增格式的原默认等级（Zstd、Brotli、LZ4、LZ5 为 3，Lizard 为 10）已调整为上述标准等级。
-
-用户保存过格式压缩参数时，这些参数优先于默认等级：
-
-- “添加到压缩包”对话框从注册表读取该格式的参数；存在已保存等级时继续使用，没有时才选中当前格式/方法的“标准”等级。
-- 右键菜单复用该格式已保存的压缩参数；没有保存项时使用上表的 handler/codec 默认值。
-- `CompressFormats.h` 只定义菜单标志、格式类型和扩展名，不保存压缩等级等参数。
-
-相关实现：
-
-- 对话框默认等级选择：`CPP/7zip/UI/GUI/CompressDialog.cpp`
-- 右键菜单参数转发：`CPP/7zip/UI/Common/CompressCall.cpp`
-- GZip 默认等级：`CPP/7zip/Archive/GzHandler.cpp`
-- codec 默认等级：`CPP/7zip/Compress/ZstdEncoder.h`、`BrotliEncoder.h`、`Lz4Encoder.h`、`Lz5Encoder.h`、`LizardEncoder.h`
-
 ## 功能四：File Manager 按 Esc 关闭窗口
 
 - File Manager 主窗口的加速键新增 `VK_ESCAPE` 到 `IDM_CLOSE_BY_ESC` 的映射。
@@ -251,7 +213,7 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - `删除` 移除列表中选中的条目。
 - 对话框窗口接受资源管理器拖放，拖入的文件或文件夹会自动识别并追加到列表。
 - 确认后，列表中的所有条目按当前路径模式写入同一个压缩包。
-- 空列表不能开始压缩；单流压缩格式只接受一个列表条目，多条目时会提示用户改用支持多文件的格式。
+- 空列表不能开始压缩；单流压缩格式在列表只有一个普通文件时保持原始单流，列表包含目录或多个条目时自动套 TAR 并使用短 tar 扩展名（如 `.tzst`）。
 - 对话框内容超过当前显示器工作区时，窗口高度限制在工作区内并显示纵向滚动条；可通过滚动条和鼠标滚轮访问底部控件。屏幕空间足够时不显示滚动条。
 
 相关实现：
@@ -260,3 +222,92 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 输入路径传递：`CPP/7zip/UI/GUI/UpdateGUI.cpp`
 - 对话框资源与语言 ID：`CPP/7zip/UI/GUI/CompressDialog.rc`、`CompressDialogRes.h`
 - 手工验证：`tests/manual-smoke.md`
+
+## 功能七：单流格式自动 TAR 封装
+
+单流格式不再要求只能有一个条目。需要写入多个条目时，先创建 TAR，再交给外层单流压缩器压缩。只处理新建归档；已有归档的追加或更新不在本功能范围内。
+
+### 判定规则
+
+- 恰好一个普通文件，且目标名没有显式要求 TAR：保持原始单流格式，例如 `payload.txt` → `payload.zst`。
+- 恰好一个 `.tar` 普通文件：直接压缩这个 TAR，不再套第二层 TAR；例如 `payload.tar` → `payload.tar.zst`。
+- 多个条目、单个目录（包括空目录），或目标名显式使用短 TAR 扩展名：先 TAR 后压缩。目标名显式带 TAR 扩展名时，单个普通文件也会封装进 TAR。
+- 只影响下面的 8 个可创建单流格式。`7z`、`zip`、`wim`、`tar` 的行为不变。
+- 自动选择的目标扩展名使用短别名；用户显式给出的长别名（如 `.tar.zst`）保持原样。
+
+| 格式 | 普通扩展名 | TAR 扩展名 |
+| --- | --- | --- |
+| Brotli | `.br` | `.tbr` |
+| bzip2 | `.bz2` | `.tbz2` |
+| gzip | `.gz` | `.tgz` |
+| LZ4 | `.lz4` | `.tlz4` |
+| LZ5 | `.lz5` | `.tlz5` |
+| Lizard | `.liz` | `.tliz` |
+| XZ | `.xz` | `.txz` |
+| Zstandard | `.zst` | `.tzst` |
+
+### 入口与命名
+
+- 命令行：多文件或目录输入时自动把原目标扩展名换成短 TAR 别名，例如 `7z a out.zst a.txt b.txt` 和 `7z a out.zst dirA` 都创建 `out.tzst`；单个普通文件仍创建 `out.zst`。没有已知普通扩展名的目标会追加 TAR 别名。自动改名后的目标已经存在时不会覆盖。
+- “添加到压缩包”对话框始终显示所有可创建的格式，不再因为初始选择多个条目就隐藏单流格式。文件列表为单个普通文件时选原始扩展名，增加文件、拖入目录或删除回单个文件时，自动更新目标扩展名和避让编号。
+- Explorer 右键直接格式菜单在单个普通文件时显示原扩展名（如 `Add to .zst`），选择多个文件或目录时显示短 TAR 扩展名（如 `Add to .tzst`）。`CompressFormats.h` 的格式描述表统一维护两种扩展名。
+- `.tbr` 的 TAR 内层映射与 `.tgz`、`.tzst` 等一致，智能解压可以展开自动生成的 `.tbr`。
+
+### 实现
+
+- 公共判定与命名逻辑位于 `CPP/7zip/UI/Common/Update.cpp`，使用格式的 `Flags_KeepName` 和主扩展名生成短 TAR 扩展名。
+- 新增的是流式管线：TAR 输出通过 `CStreamBinder` 直接交给外层压缩器，不创建临时 TAR 文件，也不把完整 TAR 缓存在内存中。TAR 内部文件名固定为移除目标扩展名后的 `.tar` 名，便于智能解压识别。
+- 只有新建归档进入自动 TAR 管线；已有归档更新仍按原行为处理。
+- 对话框的格式过滤、动态扩展名和文件列表刷新位于 `CPP/7zip/UI/GUI/UpdateGUI.cpp`、`CompressDialog.cpp/.h`。
+- 回归测试：`tests/auto-tar.test`、`tests/context-menu-formats.test`、`tests/manual-smoke.md`。
+
+## 默认压缩参数与默认等级
+
+下表适用于命令行直接创建、右键菜单直接创建，以及没有保存过格式参数的情况。默认值来自各格式 handler/codec 的初始值。
+
+| 格式 | 默认方法 | 默认等级 | 默认线程 | 其他默认值 |
+| --- | --- | --- | --- | --- |
+| `7z` | LZMA2 | 5 | 自动（按 CPU） | 字典 32 MiB，默认 solid；等级 0 使用 Copy |
+| `zip` | Deflate | 5 | 自动（按 CPU、文件数和内存限制） | 等级 0 使用 Store，失败时可回退 Store |
+| `gz` | Deflate | 7 | 单线程 | 等级低于 7 时写 Fastest 标志 |
+| `bz2` | BZip2 | 5 | 自动（按 CPU） | 块大小约 900 KiB，1 pass |
+| `xz` | LZMA2 | 5 | 自动（按 CPU） | 字典 32 MiB，校验 CRC32 |
+| `zst` | Zstd | 11 | 自动（按 CPU） | 写入字典 ID 和 checksum 标志 |
+| `br` | Brotli | 6 | 单线程 | 原始 `.br` 使用单线程 |
+| `lz4` | LZ4 | 6 | 1 线程 | 等级范围 1..12 |
+| `lz5` | LZ5 | 7 | 自动（按 CPU） | 等级范围 1..15 |
+| `liz` | Lizard | 15 | 自动（按 CPU） | 15 是 M1/FastLZ4 的标准等级 |
+| `tar` | 不压缩 | 不适用 | 不适用 | 默认 GNU tar 风格 |
+| `wim` | 不压缩 | 不适用 | 不适用 | 头部和资源均未压缩 |
+
+默认等级对应“添加到压缩包”对话框中各格式压缩等级的“标准”项：
+
+- 7z、zip、bzip2、xz 的标准等级是 5；gzip 的标准等级是 7。
+- Zstandard 的标准等级是 11，Brotli 是 6，LZ4 是 6，LZ5 是 7，Lizard M1 是 15。
+- Lizard M2/M3/M4 的标准等级分别是 25/35/45。
+- 新增格式的原默认等级（Zstd、Brotli、LZ4、LZ5 为 3，Lizard 为 10）已调整为上述标准等级。
+
+用户保存过格式压缩参数时，这些参数优先于默认等级：
+
+- “添加到压缩包”对话框从注册表读取该格式的参数；存在已保存等级时继续使用，没有时才选中当前格式/方法的“标准”等级。
+- 右键菜单复用该格式已保存的压缩参数；没有保存项时使用上表的 handler/codec 默认值。
+- `CompressFormats.h` 只定义菜单标志、格式类型和扩展名，不保存压缩等级等参数。
+
+相关实现：
+
+- 对话框默认等级选择：`CPP/7zip/UI/GUI/CompressDialog.cpp`
+- 右键菜单参数转发：`CPP/7zip/UI/Common/CompressCall.cpp`
+- GZip 默认等级：`CPP/7zip/Archive/GzHandler.cpp`
+- codec 默认等级：`CPP/7zip/Compress/ZstdEncoder.h`、`BrotliEncoder.h`、`Lz4Encoder.h`、`Lz5Encoder.h`、`LizardEncoder.h`
+
+## 上游同步与版本
+
+本分支在功能开发期间合并了 `master` 的上游更新：
+
+- 同步 Zstandard 1.6.0。
+- 同步 lizard 2.2。
+- 上游同步不改变本分支的现有功能入口。前两段 7-Zip 基线版本或 ZS 标识可随上游 7-Zip-zstd 更新；SR 是独立管理的本分支版本，不随上游重置，规则见[版本管理办法](Version-Management.md)。
+
+## 发布说明
+
+版本来源、四段 Windows 文件版本的编码、递增规则、发布包命名和发布前检查统一记录在[版本管理办法](Version-Management.md)。改版本或改描述时不要在本文件另行写一份规则。

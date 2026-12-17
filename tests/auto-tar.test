@@ -1,0 +1,243 @@
+# auto-tar.test --
+#
+# Regression tests for automatic tar wrapping of single-stream formats.
+
+if {[namespace which -command "::7z"] eq ""} {
+  source [file join [file dirname [info script]] 7z.tcl]
+}
+
+if {[file exists $Z7_PATH]} {
+  set Z7_PATH [file normalize $Z7_PATH]
+}
+
+set auto_tar_tmpdir [file join [temporaryDirectory] \
+    7z-auto-tar-[format %x-%lx [pid] [clock microseconds]]]
+file mkdir $auto_tar_tmpdir
+set auto_tar_repo_root [file normalize [file join [file dirname [info script]] ..]]
+
+proc auto_tar_write {path data} {
+  file mkdir [file dirname $path]
+  set f [open $path wb]
+  try {
+    puts -nonewline $f $data
+  } finally {
+    close $f
+  }
+}
+
+proc auto_tar_files {root} {
+  set result {}
+  foreach path [lsort [glob -directory $root -nocomplain *]] {
+    set rel [file tail $path]
+    if {[file isdirectory $path]} {
+      foreach child [auto_tar_files $path] {
+        lappend result [file join $rel $child]
+      }
+    } else {
+      lappend result $rel
+    }
+  }
+  return $result
+}
+
+proc auto_tar_add {dir archive args} {
+  set oldDir [pwd]
+  try {
+    cd $dir
+    7z a $archive {*}$args
+  } finally {
+    cd $oldDir
+  }
+}
+
+proc auto_tar_type {archive} {
+  set listing [7z l -slt -- $archive]
+  if {![regexp {\nType = ([^\r\n]+)} $listing {} type]} {
+    error "archive type not found in listing: $archive"
+  }
+  return $type
+}
+
+test auto-tar--multi-and-directory \
+    {multi-file and directory inputs create short tar aliases and smart-extract} -body {
+  variable auto_tar_tmpdir
+  set src [file join $auto_tar_tmpdir src]
+  set out [file join $auto_tar_tmpdir out]
+  set cases [file join $auto_tar_tmpdir cases]
+  file mkdir $out
+  auto_tar_write [file join $src a.txt] "a"
+  auto_tar_write [file join $src b.txt] "b"
+  auto_tar_write [file join $src dirA sub dir.txt] "folder"
+
+  foreach {type raw tar} {
+    brotli br tbr
+    bzip2 bz2 tbz2
+    gzip gz tgz
+    lz4 lz4 tlz4
+    lz5 lz5 tlz5
+    lizard liz tliz
+    xz xz txz
+    zstd zst tzst
+  } {
+    set rawArchive [file join $cases "multi-$type.$raw"]
+    set target [file join $cases "multi-$type.$tar"]
+    auto_tar_add $src $rawArchive a.txt b.txt
+    if {[file exists $rawArchive]} {
+      error "raw archive was created for $type: $rawArchive"
+    }
+    if {![file exists $target]} {
+      error "short tar alias was not created for $type: $target"
+    }
+    if {[auto_tar_type $target] ne $type} {
+      error "unexpected archive type for $type"
+    }
+    set caseOut [file join $out $type]
+    file mkdir $caseOut
+    7z x -azsmart -y $target "-o$caseOut"
+    set files [auto_tar_files $caseOut]
+    set expected [list \
+        [file join multi-$type a.txt] \
+        [file join multi-$type b.txt]]
+    if {$files ne $expected} {
+      error "smart extract layout mismatch for $type: $files"
+    }
+  }
+
+  set folderRaw [file join $cases folder.zst]
+  auto_tar_add $src $folderRaw dirA
+  if {[file exists $folderRaw] || ![file exists [file join $cases folder.tzst]]} {
+    error "single directory did not switch to .tzst"
+  }
+  set folderOut [file join $out folder]
+  file mkdir $folderOut
+  7z x -azsmart -y [file join $cases folder.tzst] "-o$folderOut"
+  set expected [list [file join dirA sub dir.txt]]
+  if {[auto_tar_files $folderOut] ne $expected} {
+    error "directory smart extract layout mismatch"
+  }
+  set _ OK
+} -result OK
+
+test auto-tar--single-file-and-explicit-tar \
+    {single files stay raw; explicit tar targets and single TAR inputs do not double-wrap} -body {
+  variable auto_tar_tmpdir
+  set src [file join $auto_tar_tmpdir src]
+  set cases [file join $auto_tar_tmpdir cases]
+  set out [file join $auto_tar_tmpdir out]
+  set payload "single payload"
+  auto_tar_write [file join $src payload.txt] $payload
+
+  foreach {type raw tar} {
+    brotli br tbr
+    bzip2 bz2 tbz2
+    gzip gz tgz
+    lz4 lz4 tlz4
+    lz5 lz5 tlz5
+    lizard liz tliz
+    xz xz txz
+    zstd zst tzst
+  } {
+    set rawArchive [file join $cases "single-$type.$raw"]
+    set tarArchive [file join $cases "single-$type.$tar"]
+    auto_tar_add $src $rawArchive payload.txt
+    if {![file exists $rawArchive] || [file exists $tarArchive]} {
+      error "single file did not keep raw format for $type"
+    }
+    if {[auto_tar_type $rawArchive] ne $type} {
+      error "unexpected single file archive type for $type"
+    }
+    if {[7z_2_bin e -t$type -so -- $rawArchive] ne $payload} {
+      error "single file round-trip mismatch for $type"
+    }
+  }
+
+  set explicit [file join $cases explicit.tzst]
+  auto_tar_add $src $explicit payload.txt
+  set explicitOut [file join $out explicit]
+  file mkdir $explicitOut
+  7z x -azsmart -y $explicit "-o$explicitOut"
+  if {[auto_tar_files $explicitOut] ne {payload.txt}} {
+    error "explicit tar target did not wrap one file"
+  }
+
+  auto_tar_write [file join $src tar-a.txt] "ta"
+  auto_tar_write [file join $src tar-b.txt] "tb"
+  auto_tar_add $src [file join $src input.tar] -ttar tar-a.txt tar-b.txt
+  set wrapped [file join $cases wrapped.tzst]
+  auto_tar_add $src $wrapped input.tar
+  set wrappedOut [file join $out wrapped]
+  file mkdir $wrappedOut
+  7z x -azsmart -y $wrapped "-o$wrappedOut"
+  set expected [list [file join wrapped tar-a.txt] [file join wrapped tar-b.txt]]
+  if {[auto_tar_files $wrappedOut] ne $expected} {
+    error "single TAR input was wrapped twice"
+  }
+  set _ OK
+} -result OK
+
+test auto-tar--existing-target-not-overwritten \
+    {auto rename does not overwrite an existing composite archive} -body {
+  variable auto_tar_tmpdir
+  set src [file join $auto_tar_tmpdir src]
+  set target [file join $auto_tar_tmpdir cases taken.tzst]
+  auto_tar_write [file join $src a.txt] "a"
+  auto_tar_write [file join $src b.txt] "b"
+  auto_tar_write $target "sentinel"
+  if {[catch {
+    auto_tar_add $src [file join $auto_tar_tmpdir cases taken.zst] a.txt b.txt
+  }]} {
+    # expected: the auto-renamed target already exists
+  } else {
+    error "auto-tar replaced an existing composite archive"
+  }
+  set f [open $target rb]
+  try {
+    set content [read $f]
+  } finally {
+    close $f
+  }
+  if {$content ne "sentinel"} {
+    error "existing target content changed"
+  }
+  set _ OK
+} -result OK
+
+test auto-tar--dialog-and-menu-entry-points \
+    {single-stream formats stay visible and dialog names follow the current item list} -body {
+  variable auto_tar_repo_root
+  proc auto_tar_read {path} {
+    set f [open $path rb]
+    try {
+      return [read $f]
+    } finally {
+      close $f
+    }
+  }
+  set updateGui [auto_tar_read [file join $auto_tar_repo_root CPP 7zip UI GUI UpdateGUI.cpp]]
+  if {[string first "if (!oneFile && ai.Flags_KeepName())" $updateGui] >= 0} {
+    error "Add to Archive still hides single-stream formats for multiple items"
+  }
+  set dialog [auto_tar_read [file join $auto_tar_repo_root CPP 7zip UI GUI CompressDialog.cpp]]
+  foreach marker {IsAutoTarNeeded GetTarExt UpdateArchiveNameForItemList} {
+    if {[string first $marker $dialog] < 0} {
+      error "Add to Archive does not follow item-list auto-tar naming: $marker"
+    }
+  }
+  set menu [auto_tar_read [file join $auto_tar_repo_root CPP 7zip UI Explorer ContextMenu.cpp]]
+  foreach marker {useTarExtension format.TarExtension} {
+    if {[string first $marker $menu] < 0} {
+      error "context-menu tar naming missing: $marker"
+    }
+  }
+  set _ OK
+} -result OK
+
+proc auto_tar_cleanupTests {} {
+  variable auto_tar_tmpdir
+  if {[info exists auto_tar_tmpdir] && [file exists $auto_tar_tmpdir]} {
+    file delete -force $auto_tar_tmpdir
+  }
+  ::tcltest::cleanupTests
+}
+
+auto_tar_cleanupTests

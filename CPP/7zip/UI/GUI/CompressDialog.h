@@ -204,6 +204,8 @@ public:
   NCompression::CInfo m_RegistryInfo;
 
   void SetArchiveName(const UString &name);
+  bool IsAutoTarNeeded();
+  void UpdateArchiveNameForItemList();
   UString GetTargetExtension();
   int FindRegistryFormat(const UString &name);
   unsigned FindRegistryFormat_Always(const UString &name);

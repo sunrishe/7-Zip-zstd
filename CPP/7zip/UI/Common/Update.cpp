@@ -14,11 +14,13 @@
 #include "../../../Windows/FileName.h"
 #include "../../../Windows/PropVariant.h"
 #include "../../../Windows/PropVariantConv.h"
+#include "../../../Windows/Thread.h"
 #include "../../../Windows/TimeUtils.h"
 
 #include "../../Common/FileStreams.h"
 #include "../../Common/LimitedStreams.h"
 #include "../../Common/MultiOutStream.h"
+#include "../../Common/StreamBinder.h"
 #include "../../Common/StreamUtils.h"
 
 #include "../../Compress/CopyCoder.h"
@@ -341,6 +343,268 @@ bool CRenamePair::GetNewPath(bool isFolder, const UString &src, UString &dest) c
 #ifdef SUPPORT_ALT_STREAMS
 int FindAltStreamColon_in_Path(const wchar_t *path);
 #endif
+
+
+static bool AutoTar_EndsWith_NoCase(const UString &s, const UString &suffix)
+{
+  const unsigned suffixLen = suffix.Len();
+  if (suffixLen > s.Len())
+    return false;
+  UString tail = s.Ptr(s.Len() - suffixLen);
+  return tail.IsEqualTo_NoCase(suffix.Ptr());
+}
+
+static bool AutoTar_IsTarPath(const UString &path)
+{
+  const int sep = path.ReverseFind_PathSepar();
+  const int dot = path.ReverseFind_Dot();
+  if (dot < 0 || dot < sep)
+    return false;
+  UString ext = path.Ptr((unsigned)(dot + 1));
+  return ext.IsEqualTo_Ascii_NoCase("tar");
+}
+
+static bool AutoTar_IsTarPathForFormat(const UString &path, const CArcInfoEx &formatInfo)
+{
+  const int sep = path.ReverseFind_PathSepar();
+  const int dot = path.ReverseFind_Dot();
+  if (dot < 0 || dot < sep)
+    return false;
+  UString ext = path.Ptr((unsigned)(dot + 1));
+  if (ext.IsEqualTo_NoCase(formatInfo.GetTarExt().Ptr()))
+    return true;
+  if (formatInfo.FindExtension(ext) < 0)
+    return false;
+  UString prefix = path.Ptr(0);
+  prefix.DeleteFrom((unsigned)dot);
+  UString tarSuffix(".tar");
+  return AutoTar_EndsWith_NoCase(prefix, tarSuffix);
+}
+
+static bool AutoTar_InputNeedsTar(const CDirItems &dirItems)
+{
+  const unsigned numItems = dirItems.Items.Size();
+  return numItems > 1 || (numItems == 1 && dirItems.Items[0].IsDir());
+}
+
+static bool AutoTar_InputIsSingleTar(const CDirItems &dirItems)
+{
+  return dirItems.Items.Size() == 1
+      && !dirItems.Items[0].IsDir()
+      && AutoTar_IsTarPath(dirItems.Items[0].Name);
+}
+
+static bool AutoTar_RenamePath(CArchivePath &archivePath, const CArcInfoEx &formatInfo)
+{
+  if (AutoTar_IsTarPathForFormat(archivePath.GetFinalPath(), formatInfo))
+    return false;
+  const UString tarExt = formatInfo.GetTarExt();
+  archivePath.BaseExtension = tarExt;
+  archivePath.VolExtension = tarExt;
+  return true;
+}
+
+static UString AutoTar_GetInnerName(const UString &archivePath)
+{
+  UString name = ExtractFileNameFromPath(archivePath);
+  if (AutoTar_IsTarPath(name))
+    return name;
+  const int dot = name.ReverseFind_Dot();
+  if (dot >= 0)
+    name.DeleteFrom((unsigned)dot);
+  if (!AutoTar_IsTarPath(name))
+    name += ".tar";
+  return name;
+}
+
+class CAutoTarOuterCallback Z7_final:
+  public IArchiveUpdateCallback,
+  public CMyUnknownImp
+{
+  Z7_IFACES_IMP_UNK_1(IArchiveUpdateCallback)
+  Z7_IFACE_COM7_IMP(IProgress)
+
+public:
+  CMyComPtr<ISequentialInStream> InputStream;
+  UString Name;
+  CFiTime MTime;
+  bool MTime_Defined;
+
+  CAutoTarOuterCallback(): MTime_Defined(false) {}
+
+  void ReleaseInputStream() { InputStream.Release(); }
+};
+
+Z7_COM7F_IMF(CAutoTarOuterCallback::SetTotal(UInt64 /* size */))
+{
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CAutoTarOuterCallback::SetCompleted(const UInt64 * /* completeValue */))
+{
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CAutoTarOuterCallback::GetUpdateItemInfo(UInt32 index,
+    Int32 *newData, Int32 *newProps, UInt32 *indexInArchive))
+{
+  if (index != 0)
+    return E_INVALIDARG;
+  if (newData)
+    *newData = 1;
+  if (newProps)
+    *newProps = 1;
+  if (indexInArchive)
+    *indexInArchive = (UInt32)(Int32)-1;
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CAutoTarOuterCallback::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *value))
+{
+  if (index != 0)
+    return E_INVALIDARG;
+  NCOM::CPropVariant prop;
+  switch (propID)
+  {
+    case kpidPath: prop = Name; break;
+    case kpidIsDir: prop = false; break;
+    case kpidSize: prop = (UInt64)(Int64)-1; break;
+    case kpidMTime:
+      if (MTime_Defined)
+        PropVariant_SetFrom_FiTime(prop, MTime);
+      break;
+    default: break;
+  }
+  prop.Detach(value);
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CAutoTarOuterCallback::GetStream(UInt32 index, ISequentialInStream **inStream))
+{
+  *inStream = NULL;
+  if (index != 0)
+    return E_INVALIDARG;
+  CMyComPtr<ISequentialInStream> stream = InputStream;
+  *inStream = stream.Detach();
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CAutoTarOuterCallback::SetOperationResult(Int32 /* operationResult */))
+{
+  return S_OK;
+}
+
+struct CAutoTarOuterThread
+{
+  CMyComPtr<IOutArchive> OutArchive;
+  CMyComPtr<ISequentialOutStream> OutStream;
+  CMyComPtr<IArchiveUpdateCallback> UpdateCallback;
+  CAutoTarOuterCallback *CallbackSpec;
+  HRESULT Result;
+
+  CAutoTarOuterThread(): CallbackSpec(NULL), Result(E_FAIL) {}
+
+  static THREAD_FUNC_DECL ThreadFunction(void *param)
+  {
+    CAutoTarOuterThread *p = (CAutoTarOuterThread *)param;
+    try
+    {
+      p->Result = p->OutArchive->UpdateItems(p->OutStream, 1, p->UpdateCallback);
+    }
+    catch (...)
+    {
+      p->Result = E_FAIL;
+    }
+    if (p->CallbackSpec)
+      p->CallbackSpec->ReleaseInputStream();
+    return 0;
+  }
+};
+
+static HRESULT Compress_AutoTar(
+    CCodecs *codecs,
+    IOutArchive *outArchive,
+    ISequentialOutStream *outStream,
+    const CArchivePath &archivePath,
+    const CRecordVector<CUpdatePair2> &updatePairs,
+    IArchiveUpdateCallback *updateCallback,
+    const CFiTime *arcMTime)
+{
+  const int tarFormatIndex = codecs->FindFormatForArchiveType(UString("tar"));
+  if (tarFormatIndex < 0)
+    return E_NOTIMPL;
+
+  CMyComPtr<IOutArchive> tarOutArchive;
+  RINOK(codecs->CreateOutArchive((unsigned)tarFormatIndex, tarOutArchive))
+
+  #ifdef Z7_EXTERNAL_CODECS
+  {
+    CMyComPtr<ISetCompressCodecsInfo> setCompressCodecsInfo;
+    tarOutArchive.QueryInterface(IID_ISetCompressCodecsInfo, (void **)&setCompressCodecsInfo);
+    if (setCompressCodecsInfo)
+    {
+      RINOK(setCompressCodecsInfo->SetCompressCodecsInfo(codecs))
+    }
+  }
+  #endif
+
+  if (!tarOutArchive)
+    return E_NOTIMPL;
+
+  CStreamBinder binder;
+  RINOK(binder.Create_ReInit())
+
+  CMyComPtr<ISequentialInStream> binderInStream;
+  CMyComPtr<ISequentialOutStream> binderOutStream;
+  binder.CreateStreams2(binderInStream, binderOutStream);
+
+  CAutoTarOuterCallback *outerCallbackSpec = new CAutoTarOuterCallback;
+  CMyComPtr<IArchiveUpdateCallback> outerCallback = outerCallbackSpec;
+  outerCallbackSpec->InputStream = binderInStream;
+  binderInStream.Release();
+
+  outerCallbackSpec->Name = AutoTar_GetInnerName(archivePath.GetFinalPath());
+  if (arcMTime)
+  {
+    outerCallbackSpec->MTime = *arcMTime;
+    outerCallbackSpec->MTime_Defined = true;
+  }
+
+  CAutoTarOuterThread outerThread;
+  outerThread.OutArchive = outArchive;
+  outerThread.OutStream = outStream;
+  outerThread.UpdateCallback = outerCallback;
+  outerThread.CallbackSpec = outerCallbackSpec;
+
+  NWindows::CThread thread;
+  const WRes wres = thread.Create(CAutoTarOuterThread::ThreadFunction, &outerThread);
+  if (wres != 0)
+    return HRESULT_FROM_WIN32(wres);
+
+  HRESULT tarResult;
+  try
+  {
+    tarResult = tarOutArchive->UpdateItems(binderOutStream, updatePairs.Size(), updateCallback);
+  }
+  catch (...)
+  {
+    binder.CloseWrite();
+    binderOutStream.Release();
+    thread.Wait_Close();
+    outerCallbackSpec->ReleaseInputStream();
+    throw;
+  }
+
+  binder.CloseWrite();
+  binderOutStream.Release();
+  thread.Wait_Close();
+
+  const HRESULT outerResult = outerThread.Result;
+  outerCallbackSpec->ReleaseInputStream();
+  if (outerResult != S_OK)
+    return outerResult;
+  return tarResult;
+}
 
 
 
@@ -850,7 +1114,21 @@ static HRESULT Compress(
     volStreamSpec->MTime_Defined = true;
   }
 
-  HRESULT result = outArchive->UpdateItems(tailStream, updatePairs2.Size(), updateCallback);
+  HRESULT result;
+  {
+    const CArcInfoEx &formatInfo = codecs->Formats[(unsigned)formatIndex];
+    const bool useAutoTar = !arc
+        && dirItems.Items.Size() != 0
+        && formatInfo.Is_SingleStream()
+        && !AutoTar_InputIsSingleTar(dirItems)
+        && (AutoTar_InputNeedsTar(dirItems)
+            || AutoTar_IsTarPathForFormat(archivePath.GetFinalPath(), formatInfo));
+    if (useAutoTar)
+      result = Compress_AutoTar(codecs, outArchive, tailStream, archivePath,
+          updatePairs2, updateCallback, ft_Defined ? &ft : NULL);
+    else
+      result = outArchive->UpdateItems(tailStream, updatePairs2.Size(), updateCallback);
+  }
   // callback->Finalize();
   RINOK(result)
 
@@ -1435,6 +1713,37 @@ HRESULT UpdateArchive(
             #endif
             parentDirItem.SecureIndex = secureIndex;
           }
+      }
+    }
+  }
+
+  if (!thereIsInArchive
+      && !options.StdOutMode
+      && !options.SfxMode
+      && options.MethodMode.Type.FormatIndex >= 0
+      && AutoTar_InputNeedsTar(dirItems))
+  {
+    const CArcInfoEx &formatInfo = codecs->Formats[(unsigned)options.MethodMode.Type.FormatIndex];
+    if (formatInfo.Is_SingleStream())
+    {
+      bool renamed = false;
+      if (!options.ArchivePath.GetFinalPath().IsEmpty())
+        renamed = AutoTar_RenamePath(options.ArchivePath, formatInfo);
+      FOR_VECTOR (i, options.Commands)
+      {
+        CArchivePath &ap = options.Commands[i].ArchivePath;
+        if (!ap.GetFinalPath().IsEmpty()
+            && AutoTar_RenamePath(ap, formatInfo))
+          renamed = true;
+      }
+      if (renamed && options.Commands.Size() != 0)
+      {
+        arcPath = options.Commands[0].ArchivePath.GetFinalPath();
+        if (!options.VolumesSizes.IsEmpty())
+        {
+          arcPath = options.Commands[0].ArchivePath.GetFinalVolPath();
+          arcPath += ".001";
+        }
       }
     }
   }

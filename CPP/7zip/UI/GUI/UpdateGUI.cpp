@@ -401,8 +401,6 @@ static HRESULT ShowDialog(
     const CArcInfoEx &ai = codecs->Formats[i];
     if (!ai.UpdateEnabled)
       continue;
-    if (!oneFile && ai.Flags_KeepName())
-      continue;
     if ((int)i != di.FormatIndex)
     {
       if (ai.Flags_HashHandler())

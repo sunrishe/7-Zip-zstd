@@ -374,7 +374,7 @@ Z7_COM7F_IMF(CHandler::SetProperties(const wchar_t * const *names, const PROPVAR
 IMP_CreateArcIn
 IMP_CreateArcOut
 REGISTER_ARC_R(
-  "brotli", "br brotli tbr", 0, 0x1F,
+  "brotli", "br brotli tbr", "* * .tar", 0x1F,
   0, NULL,
   0,
   NArcInfoFlags::kKeepName | NArcInfoFlags::kPureStartOpen | NArcInfoFlags::kByExtOnlyOpen,
