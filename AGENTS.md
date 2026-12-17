@@ -51,5 +51,5 @@
 - 右键菜单、文件列表或格式选择变更：编译 Explorer、File Manager 和 GUI，运行 `tests/context-menu-formats.test` 及 `tests/auto-tar.test` 中相关的命名检查。
 - 安装器变更：干净编译 x86 和 x64 安装器，运行 `tests/check-installer-imports.ps1`，再按 `tests/manual-smoke.md` 验证受影响的手工场景。
 - 版本资源或发布流程变更：按 [版本管理办法](DOC/Version-Management.md) 核对成品的数值和字符串版本，并确认 CI 产物名来自同一版本串。
-- 公共跨平台变更必须等待 GitHub Actions 中 Linux x64/ARM64、macOS x64/ARM64 和全部 Windows 构建完成。必需的构建或测试仍在运行时，不宣称工作已经完成。
+- 公共跨平台变更必须等待 GitHub Actions 中除 `macos (arm64)` 外的其余必需任务完成，包括 Linux x64/ARM64、macOS x64、全部 Windows 构建、测试和发布任务。上游 GitHub 托管 runner 的 macOS ARM64 资源经常不足，该任务可能长期排队或被取消；后续不等待它，也不为它反复重跑，其余任务全部成功即可视为 CI 通过。
 - 收尾前确认工作区只包含预期改动；不把本地临时文件、无关生成物或未授权修改带入提交。
