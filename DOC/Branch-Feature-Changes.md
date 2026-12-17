@@ -7,6 +7,7 @@
 | SR 版本 | 类型 | 内容 |
 | --- | --- | --- |
 | `SR v1.0.0` | 功能 | 新增流式智能解压与单 TAR 处理 |
+| `SR v1.1.0` | 功能 | 新增可配置的右键菜单压缩格式 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -66,3 +67,70 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 接入位置：`CPP/7zip/UI/Common/Extract.cpp`、`CPP/7zip/UI/Common/CompressCall.cpp`、`CPP/7zip/UI/Explorer/ContextMenu.cpp`、`CPP/7zip/UI/FileManager/MenuPage.cpp`、`CPP/7zip/UI/Console/Main.cpp`、`CPP/7zip/UI/GUI/ExtractGUI.cpp`
 - 语言与构建：`CPP/7zip/UI/Explorer/SmartExtractRes.h`、`.github/workflows/patch-smart-extract-lang.ps1`、`.github/workflows/smart-extract-lang/`
 - 回归测试：`tests/smart-extract.test`、`tests/test-smart-extract-lang.ps1`、`tests/manual-smoke.md`
+
+## 功能二：可配置的右键菜单压缩格式
+
+### 新增格式
+
+右键菜单通过统一格式描述表 `CPP/7zip/UI/Explorer/CompressFormats.h` 管理以下格式：
+
+| 格式 | 压缩包类型 | 扩展名 |
+| --- | --- | --- |
+| Brotli | `brotli` | `.br` |
+| bzip2 | `bzip2` | `.bz2` |
+| gzip | `gzip` | `.gz` |
+| LZ4 | `lz4` | `.lz4` |
+| LZ5 | `lz5` | `.lz5` |
+| Lizard | `lizard` | `.liz` |
+| TAR | `tar` | `.tar` |
+| WIM | `wim` | `.wim` |
+| XZ | `xz` | `.xz` |
+| Zstandard | `zstd` | `.zst` |
+
+### 菜单顺序
+
+压缩菜单顺序固定为：
+
+1. `添加到压缩包...`
+2. `添加到 <压缩包>.7z`
+3. `添加到 <压缩包>.zip`
+4. 按格式描述表顺序显示全部可选格式
+5. 三个邮件压缩项
+6. Hash/CRC 项
+
+邮件项移动到全部压缩格式之后、Hash/CRC 项之前，并与 File Manager 选项页中的顺序保持一致。
+
+### 默认勾选状态
+
+默认勾选：
+
+- 智能解压、智能解压到桌面。
+- 已有的测试、打开、Open As。
+- 添加到压缩包、添加到 7z、添加到 zip。
+- 添加到 `.zst`。
+- 已有的 CRC 项。
+
+默认不勾选：
+
+- 解压到当前位置、解压到 `<文件夹>`。
+- 所有邮件压缩项。
+- 除 `.zst` 外的全部可选压缩格式。
+
+默认值集中在 `ContextMenuFlags.h` 的 `kDefaultContextMenuItems` 中。
+
+### 设置与压缩参数
+
+- Explorer 和 File Manager 各自独立显示并保存菜单项开关状态。
+- 通过右键菜单压缩时，复用对应格式已经保存的压缩参数，以及手动压缩使用的共享参数构建逻辑。
+- `.tar` 和 `.wim` 支持多条目创建；单流压缩格式不静默套用多条目语义。
+- 可见菜单文案由 `IDS_CONTEXT_COMPRESS_TO` 加 `{0}` 构成，通过语言文件本地化，不在 `.rc` 中写死中文。
+
+### 相关实现与测试
+
+- 标志与默认值：`CPP/7zip/UI/Explorer/ContextMenuFlags.h`
+- 格式表：`CPP/7zip/UI/Explorer/CompressFormats.h`
+- Explorer 命令与菜单：`CPP/7zip/UI/Explorer/ContextMenu.cpp`
+- File Manager 选项页：`CPP/7zip/UI/FileManager/MenuPage.cpp`
+- 注册表默认值与持久化：`CPP/7zip/UI/Common/ZipRegistry.cpp`
+- 共享压缩调用：`CPP/7zip/UI/Common/CompressCall.cpp`
+- 回归测试：`tests/context-menu-formats.test`、`tests/manual-smoke.md`

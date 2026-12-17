@@ -26,8 +26,16 @@ reliably from the command-line test suite.
 
 ## Explorer Context Menu
 
+- [ ] For each format in `CompressFormats.h`, enable only that item in
+      Settings, use it from the context menu, and verify the expected
+      extension and a successful round trip.
+- [ ] Configure a non-default level, dictionary, thread count, and memory
+      limit, then create an archive through the direct context menu. Verify
+      the resulting archive method properties with `7z l -slt`.
 - [ ] Verify Smart Extract and Smart Extract to Desktop are present according
       to the configured flag defaults.
+- [ ] Start with a fresh settings key and with a pre-existing
+      `ContextMenu` value. Verify the intended defaults for both cases.
 
 ## Low-Memory And Error Paths
 
