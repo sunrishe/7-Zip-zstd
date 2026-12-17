@@ -1,0 +1,168 @@
+# version.test --
+#
+# Checks the version header, Windows resource mapping and built executable.
+
+if {[namespace which -command "::7z"] eq ""} {
+  source [file join [file dirname [info script]] 7z.tcl]
+}
+
+set version_test_root [file normalize [file join [file dirname [info script]] ..]]
+set version_test_z7_path [file normalize $Z7_PATH]
+
+proc version_read_file {path} {
+  set f [open $path rb]
+  try {
+    return [read $f]
+  } finally {
+    close $f
+  }
+}
+
+proc version_header_value {name source} {
+  if {![regexp -line "^#define\[ \t\]+$name\[ \t\]+(\[^\r\n\]+)" $source {} value]} {
+    error "missing version macro: $name"
+  }
+  return [string trim $value]
+}
+
+set version_header [version_read_file [file join $version_test_root C 7zVersion.h]]
+set version_major [version_header_value MY_VER_MAJOR $version_header]
+set version_minor [version_header_value MY_VER_MINOR $version_header]
+set version_build [version_header_value MY_VER_BUILD $version_header]
+set version_sr_major [version_header_value MY_VER_SR_MAJOR $version_header]
+set version_sr_minor [version_header_value MY_VER_SR_MINOR $version_header]
+set version_sr_patch [version_header_value MY_VER_SR_PATCH $version_header]
+set version_sr [version_header_value MY_VER_SR $version_header]
+set version_description_raw [version_header_value MY_VERSION_NUMBERS $version_header]
+set version_file_raw [version_header_value MY_VERSION_FILE_NUMBERS $version_header]
+
+if {![regexp {^"([^"]+)"$} $version_description_raw {} version_description]} {
+  error "MY_VERSION_NUMBERS is not a string literal"
+}
+if {![regexp {^"([^"]+)"$} $version_file_raw {} version_file]} {
+  error "MY_VERSION_FILE_NUMBERS is not a string literal"
+}
+
+test version--header-values \
+    {SR numbers are unpadded and map to the four-part file version} -body {
+  variable version_major
+  variable version_minor
+  variable version_build
+  variable version_sr_major
+  variable version_sr_minor
+  variable version_sr_patch
+  variable version_sr
+  variable version_description
+  variable version_file
+  foreach name {version_major version_minor version_build version_sr_major version_sr_minor version_sr_patch} {
+    set value [set $name]
+    if {![string is integer -strict $value]} {
+      error "$name is not an integer: $value"
+    }
+  }
+  if {$version_sr_major < 0 || $version_sr_major > 99} {
+    error "SR major number is out of range: $version_sr_major"
+  }
+  if {$version_sr_minor < 0 || $version_sr_minor > 99} {
+    error "SR minor number is out of range: $version_sr_minor"
+  }
+  if {$version_sr_patch < 0} {
+    error "SR patch number must not be negative: $version_sr_patch"
+  }
+  if {![string is integer -strict $version_sr]} {
+    error "MY_VER_SR is not an integer: $version_sr"
+  }
+  if {$version_sr != $version_sr_major * 100 + $version_sr_minor} {
+    error "MY_VER_SR must encode major * 100 + minor: $version_sr"
+  }
+  set expected_description [format "%d.%02d ZS v1.6.0 R1 SR v%d.%d.%d" \
+      $version_major $version_minor $version_sr_major $version_sr_minor $version_sr_patch]
+  if {$version_description ne $expected_description} {
+    error "unexpected version description: $version_description (expected $expected_description)"
+  }
+  if {[regexp {SR v0[0-9]\.|SR v[0-9]+\.0[0-9]} $version_description]} {
+    error "SR numbers must not be padded in the description: $version_description"
+  }
+  set expected_file [format "%d.%02d.%d.%02d%02d" \
+      $version_major $version_minor $version_build $version_sr_major $version_sr_minor]
+  if {$version_file ne $expected_file} {
+    error "unexpected numeric FileVersion string: $version_file (expected $expected_file)"
+  }
+  set _ OK
+} -result OK
+
+test version--resource-mapping \
+    {shared Windows resources use the SR numeric field and numeric FileVersion string} -body {
+  set resource [version_read_file [file join $version_test_root C 7zVersion.rc]]
+  if {![regexp -line {^#define[ \t]+MY_VER[ \t]+MY_VER_MAJOR,MY_VER_MINOR,MY_VER_BUILD,MY_VER_SR} $resource]} {
+    error "C/7zVersion.rc does not put MY_VER_SR in the fourth numeric field"
+  }
+  if {![regexp -line {VALUE "FileVersion", MY_VERSION_FILE_NUMBERS} $resource]} {
+    error "FileVersion string is not sourced from MY_VERSION_FILE_NUMBERS"
+  }
+  if {![regexp -line {VALUE "ProductVersion", MY_VERSION} $resource]} {
+    error "ProductVersion string is not sourced from MY_VERSION"
+  }
+  set _ OK
+} -result OK
+
+test version--executable-description \
+    {built executable reports the declared full version} -body {
+  variable version_description
+  set output [7z --version]
+  if {[string first $version_description $output] < 0} {
+    error "executable version does not contain '$version_description': $output"
+  }
+  set _ OK
+} -result OK
+
+if {$::tcl_platform(platform) eq "windows"} {
+  test version--windows-resource \
+      {built executable carries the declared numeric and string file versions} -body {
+    variable version_test_z7_path
+    variable version_description
+    variable version_file
+    set script {
+      $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($env:VERSION_TEST_7Z_PATH)
+      "{0},{1},{2},{3}" -f $v.FileMajorPart,$v.FileMinorPart,$v.FileBuildPart,$v.FilePrivatePart
+      $v.FileVersion
+      $v.ProductVersion
+    }
+    set had_path [info exists ::env(VERSION_TEST_7Z_PATH)]
+    if {$had_path} {
+      set old_path $::env(VERSION_TEST_7Z_PATH)
+    }
+    set ::env(VERSION_TEST_7Z_PATH) $version_test_z7_path
+    try {
+      set result [split [string trim [exec pwsh -NoProfile -Command $script]] "\r\n"]
+    } finally {
+      if {$had_path} {
+        set ::env(VERSION_TEST_7Z_PATH) $old_path
+      } else {
+        unset ::env(VERSION_TEST_7Z_PATH)
+      }
+    }
+    if {[llength $result] < 3} {
+      error "could not read Windows version resource: $result"
+    }
+    set numeric [lindex $result 0]
+    set file_version [string trim [lindex $result 1]]
+    set product_version [string trim [lindex $result 2]]
+    set actual_numeric [split $version_file .]
+    set expected_numeric [join [list \
+        [scan [lindex $actual_numeric 0] %d] \
+        [scan [lindex $actual_numeric 1] %d] \
+        [scan [lindex $actual_numeric 2] %d] \
+        [scan [lindex $actual_numeric 3] %d]] ,]
+    if {$numeric ne $expected_numeric} {
+      error "unexpected numeric file version: $numeric (expected $expected_numeric)"
+    }
+    if {$file_version ne $version_file} {
+      error "unexpected FileVersion string: $file_version (expected $version_file)"
+    }
+    if {$product_version ne $version_description} {
+      error "unexpected ProductVersion string: $product_version (expected $version_description)"
+    }
+    set _ OK
+  } -result OK
+}

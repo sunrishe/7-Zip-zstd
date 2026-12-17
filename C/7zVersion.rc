@@ -11,7 +11,7 @@
 #include "7zVersion.h"
 #endif
 
-#define MY_VER MY_VER_MAJOR,MY_VER_MINOR,MY_VER_BUILD,0
+#define MY_VER MY_VER_MAJOR,MY_VER_MINOR,MY_VER_BUILD,MY_VER_SR
 
 #ifdef DEBUG
 #define DBG_FL VS_FF_DEBUG
@@ -36,7 +36,7 @@ BEGIN \
         BEGIN \
             VALUE "CompanyName", "Igor Pavlov, Tino Reichardt, Sergey G. Brester, fzxx" \
             VALUE "FileDescription", descr \
-            VALUE "FileVersion", MY_VERSION  \
+            VALUE "FileVersion", MY_VERSION_FILE_NUMBERS  \
             VALUE "InternalName", intName \
             VALUE "LegalCopyright", MY_COPYRIGHT \
             VALUE "OriginalFilename", origName \

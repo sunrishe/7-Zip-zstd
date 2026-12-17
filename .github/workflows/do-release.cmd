@@ -3,6 +3,10 @@ REM Build some release of 7-Zip ZS
 
 SET COPYCMD=/Y /B
 SET COPTS=-m0=lzma -mx9 -ms=on -mf=bcj2
+if not defined VERSION (
+  echo ERROR: VERSION environment variable is not set.
+  exit /b 1
+)
 @REM use GH mirror instead of https://www.7-zip.org/a/7z2605.exe (may be unresolvable) ...
 SET URL=https://github.com/ip7z/7zip/releases/download/26.06/7z2606.exe
 
@@ -21,6 +25,8 @@ IF %errorlevel% NEQ 0 EXIT 1
 %SZIP% x 7-Zip.exe
 IF %errorlevel% NEQ 0 EXIT 1
 del 7-Zip.exe
+pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0patch-smart-extract-lang.ps1" -LangDir "%SKEL%\Lang"
+IF %errorlevel% NEQ 0 EXIT 1
 goto start
 
 @rem Doit function
@@ -44,7 +50,7 @@ IF NOT "%ZIP32%" == "" (
 )
 %SZIP% a ..\%ARCH%.7z %COPTS%
 cd %WD%
-copy %BIN%\Install.exe + %ARCH%.7z 7z-zstd-%ARCH%.exe
+copy %BIN%\Install.exe + %ARCH%.7z 7z-zstd-%ARCH%_%VERSION%.exe
 IF %errorlevel% NEQ 0 EXIT 1
 del %ARCH%.7z
 
@@ -61,7 +67,7 @@ curl %LURL%/Codecs/LICENSE --output LICENSE
 IF %errorlevel% NEQ 0 EXIT 1
 curl %LURL%/Codecs/README.md --output README.md
 IF %errorlevel% NEQ 0 EXIT 1
-%SZIP% a ..\Codecs-%ARCH%.7z %COPTS%
+%SZIP% a ..\Codecs-%ARCH%_%VERSION%.7z %COPTS%
 IF %errorlevel% NEQ 0 EXIT 1
 cd %WD% && rd /S /Q Codecs-%ARCH%
 goto :eof
@@ -85,7 +91,7 @@ curl %LURL%/TotalCMD/LICENSE --output LICENSE
 IF %errorlevel% NEQ 0 EXIT 1
 curl %LURL%/TotalCMD/README.md --output README.md
 IF %errorlevel% NEQ 0 EXIT 1
-%SZIP% a ..\TotalCmd.7z %COPTS%
+%SZIP% a ..\TotalCmd_%VERSION%.7z %COPTS%
 IF %errorlevel% NEQ 0 EXIT 1
 
 REM Cleanup

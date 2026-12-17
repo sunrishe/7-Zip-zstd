@@ -27,7 +27,7 @@ jobs:
             asm_name: Clang as
             output_dir: m_arm64
           - target: x64
-            runner: macos-latest
+            runner: macos-26-intel
             makefile: cmpl_mac_x64.mak
             asm_name: Clang as
             output_dir: m_x64
@@ -35,6 +35,19 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Resolve 7-Zip version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/.*#define MY_VERSION_NUMBERS[[:space:]]*"\([^"]*\)".*/\1/p' C/7zVersion.h | head -1)
+          if [ -z "$VERSION" ]; then
+            echo "Failed to read MY_VERSION_NUMBERS from C/7zVersion.h" >&2
+            exit 1
+          fi
+          VERSION=$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Normalize line endings
         run: find . -name "*.mak" -exec sed -i '' 's/\r$//' {} \;
@@ -73,7 +86,8 @@ jobs:
       - name: Package binary
         id: package
         run: |
-          PKG_NAME="7z-zstd-mac-${{ matrix.target }}"
+          VERSION="${{ steps.version.outputs.version }}"
+          PKG_NAME="7z-zstd-mac-${{ matrix.target }}_${VERSION}"
           mkdir -p package
           cp "${{ steps.locate.outputs.path }}" package/7zz
           chmod +x package/7zz
@@ -83,7 +97,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: 7z-zstd-mac-${{ matrix.target }}
+          name: 7z-zstd-mac-${{ matrix.target }}_${{ steps.version.outputs.version }}
           path: ${{ steps.package.outputs.package }}
           if-no-files-found: error
           retention-days: 7
