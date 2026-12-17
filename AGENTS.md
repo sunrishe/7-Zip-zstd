@@ -52,4 +52,5 @@
 - 安装器变更：干净编译 x86 和 x64 安装器，运行 `tests/check-installer-imports.ps1`，再按 `tests/manual-smoke.md` 验证受影响的手工场景。
 - 版本资源或发布流程变更：按 [版本管理办法](DOC/Version-Management.md) 核对成品的数值和字符串版本，并确认 CI 产物名来自同一版本串。
 - 公共跨平台变更必须等待 GitHub Actions 中除 `macos (arm64)` 外的其余必需任务完成，包括 Linux x64/ARM64、macOS x64、全部 Windows 构建、测试和发布任务。上游 GitHub 托管 runner 的 macOS ARM64 资源经常不足，该任务可能长期排队或被取消；后续不等待它，也不为它反复重跑，其余任务全部成功即可视为 CI 通过。
+- `.github/workflows/build.yml` 在 `push` 和 `pull_request` 时会跳过仅含 `**.md`、`DOC/**`、`COPYING*`、`LICENSE*` 或 `.gitignore` 的变更，不排队、不重建；`workflow_dispatch` 始终可手动运行。源码、测试、依赖或构建配置以及工作流本身的改动仍会触发构建，不要把代码或构建输入加入忽略列表。
 - 收尾前确认工作区只包含预期改动；不把本地临时文件、无关生成物或未授权修改带入提交。
