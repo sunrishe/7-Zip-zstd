@@ -35,6 +35,11 @@
 #define IDT_COMPRESS_OPTIONS             141
 // #define IDT_COMPRESS_PARAMS_INFO         142
 
+#define IDT_COMPRESS_ITEMS               2336
+#define IDC_COMPRESS_ITEMS               2337
+#define IDB_COMPRESS_ADD                 2338
+#define IDB_COMPRESS_REMOVE              2339
+
 #define IDT_COMPRESS_PATH_MODE          3410
 
 #define IDT_PASSWORD_ENTER              3801
@@ -95,6 +100,8 @@
 #define IDS_OPEN_TYPE_ALL_FILES         4071
 #define IDS_COMPRESS_NON_SOLID          4072
 #define IDS_COMPRESS_SOLID              4073
+#define IDS_COMPRESS_NO_ITEMS           2340
+#define IDS_COMPRESS_SINGLE_STREAM_MULTI 2341
 
 #define IDT_SPLIT_TO_VOLUMES            7302
 #define IDS_INCORRECT_VOLUME_SIZE       7307

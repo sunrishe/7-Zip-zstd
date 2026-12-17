@@ -207,6 +207,7 @@ public:
 };
 
 bool IsDialogSizeOK(int xSize, int ySize, HWND hwnd = NULL);
+bool GetWorkAreaRect(RECT *rect, HWND hwnd = NULL);
 
 }}
 

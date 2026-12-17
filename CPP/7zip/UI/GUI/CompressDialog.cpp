@@ -5,11 +5,15 @@
 #include "../../../../C/CpuArch.h"
 
 #include "../../../Common/IntToString.h"
+#include "../../../Common/MyBuffer.h"
 #include "../../../Common/StringConvert.h"
 
 #include "../../../Windows/FileDir.h"
+#include "../../../Windows/FileFind.h"
 #include "../../../Windows/FileName.h"
 #include "../../../Windows/System.h"
+
+#include <commdlg.h>
 
 #include "../../Common/MethodProps.h"
 
@@ -17,6 +21,7 @@
 #include "../FileManager/FormatUtils.h"
 #include "../FileManager/HelpUtils.h"
 #include "../FileManager/PropertyName.h"
+#include "../FileManager/PropertyNameRes.h"
 #include "../FileManager/SplitUtils.h"
 #include "../FileManager/resourceGui.h"
 
@@ -55,6 +60,10 @@ static const UInt32 kLangIDs[] =
   IDT_COMPRESS_SOLID,
   IDT_COMPRESS_THREADS,
   IDT_COMPRESS_PARAMETERS,
+
+  IDT_COMPRESS_ITEMS,
+  IDB_COMPRESS_ADD,
+  IDB_COMPRESS_REMOVE,
   
   IDB_COMPRESS_OPTIONS, // IDS_OPTIONS
 
@@ -593,6 +602,11 @@ bool CCompressDialog::OnInit()
   m_Volume.Attach(GetItem(IDC_COMPRESS_VOLUME));
   m_Params.Attach(GetItem(IDE_COMPRESS_PARAMETERS));
 
+  #ifndef UNDER_CE
+  InitItemList();
+  ::DragAcceptFiles(_window, TRUE);
+  #endif
+
   AddVolumeItems(m_Volume);
 
   m_RegistryInfo.Load();
@@ -647,7 +661,14 @@ bool CCompressDialog::OnInit()
 
   // OnButtonSFX();
 
+  #ifndef UNDER_CE
+  ::SetFocus(m_ArchivePath);
+  #endif
+
   NormalizePosition();
+  #ifndef UNDER_CE
+  InitScroll();
+  #endif
 
   return CModalDialog::OnInit();
 }
@@ -712,9 +733,343 @@ bool CCompressDialog::OnButtonClicked(unsigned buttonID, HWND buttonHWND)
         ShowOptionsString();
       return true;
     }
+    #ifndef UNDER_CE
+    case IDB_COMPRESS_ADD:
+    {
+      OnAddItems();
+      return true;
+    }
+    case IDB_COMPRESS_REMOVE:
+    {
+      OnRemoveItems();
+      return true;
+    }
+    #endif
   }
   return CModalDialog::OnButtonClicked(buttonID, buttonHWND);
 }
+
+#ifndef UNDER_CE
+
+void CCompressDialog::InitItemList()
+{
+  m_ItemList.Attach(GetItem(IDC_COMPRESS_ITEMS));
+  m_ItemList.SetUnicodeFormat();
+  m_ItemList.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT, LVS_EX_FULLROWSELECT);
+
+  RECT rect;
+  m_ItemList.GetClientRect(&rect);
+  const int width = rect.right - rect.left;
+  const int nameWidth = width * 35 / 100;
+  const int sizeWidth = width * 15 / 100;
+  m_ItemList.InsertColumn(0, LangString(IDS_PROP_NAME), nameWidth);
+  m_ItemList.InsertColumn(1, LangString(IDS_PROP_SIZE), sizeWidth);
+  m_ItemList.InsertColumn(2, LangString(IDS_PROP_FOLDERS), width - sizeWidth - nameWidth);
+
+  RefreshItemList();
+}
+
+void CCompressDialog::RefreshItemList()
+{
+  m_ItemList.DeleteAllItems();
+
+  FOR_VECTOR (i, Info.CensorPaths)
+  {
+    const NWildcard::CCensorPath &cp = Info.CensorPaths[i];
+    if (!cp.Include)
+      continue;
+
+    UString dirPrefix, name;
+    SplitPathToParts_Smart(cp.Path, dirPrefix, name);
+
+    UString sizeString;
+    NFind::CFileInfo fileInfo;
+    if (fileInfo.Find(us2fs(cp.Path)))
+    {
+      if (fileInfo.IsDir())
+        sizeString = LangString(IDS_PROP_IS_FOLDER);
+      else
+        sizeString = NumberToString(fileInfo.Size);
+    }
+
+    const int index = m_ItemList.GetItemCount();
+    LVITEM item;
+    memset(&item, 0, sizeof(item));
+    item.mask = LVIF_TEXT | LVIF_PARAM;
+    item.iItem = index;
+    item.pszText = name.Ptr_non_const();
+    item.lParam = (LPARAM)i;
+    if (m_ItemList.InsertItem(&item) < 0)
+      continue;
+    m_ItemList.SetSubItem((unsigned)index, 1, sizeString.Ptr_non_const());
+    m_ItemList.SetSubItem((unsigned)index, 2, dirPrefix.Ptr_non_const());
+  }
+}
+
+bool CCompressDialog::AddCensorPath(const UString &path)
+{
+  if (path.IsEmpty())
+    return false;
+
+  FOR_VECTOR (i, Info.CensorPaths)
+  {
+    const NWildcard::CCensorPath &cp = Info.CensorPaths[i];
+    if (cp.Include && cp.Path.IsEqualTo_NoCase(path))
+      return false;
+  }
+
+  NWildcard::CCensorPath cp;
+  cp.Path = path;
+  cp.Include = true;
+  cp.Props.WildcardMatching = false;
+  Info.CensorPaths.Add(cp);
+  return true;
+}
+
+void CCompressDialog::OnAddItems()
+{
+  const unsigned kBufSize = 64 * 1024;
+  CObjArray<wchar_t> buffer(kBufSize);
+  wchar_t *buf = buffer.NonConstData();
+  buf[0] = 0;
+
+  OPENFILENAMEW ofn;
+  memset(&ofn, 0, sizeof(ofn));
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = _window;
+
+  UString filter = LangString(IDS_OPEN_TYPE_ALL_FILES);
+  if (filter.IsEmpty())
+    filter = L"All files";
+  filter += L'\0';
+  filter += L"*.*";
+  filter += L'\0';
+  ofn.lpstrFilter = filter.Ptr_non_const();
+  ofn.lpstrFile = buf;
+  ofn.nMaxFile = kBufSize;
+  ofn.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST
+      | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+
+  if (!::GetOpenFileNameW(&ofn))
+    return;
+
+  const wchar_t *p = buf;
+  const UString first = p;
+  p += first.Len() + 1;
+
+  bool changed = false;
+  if (*p == 0)
+  {
+    changed = AddCensorPath(first);
+  }
+  else
+  {
+    UString dirPrefix = first;
+    NormalizeDirPathPrefix(dirPrefix);
+    for (;;)
+    {
+      const UString name = p;
+      if (name.IsEmpty())
+        break;
+      if (AddCensorPath(dirPrefix + name))
+        changed = true;
+      p += name.Len() + 1;
+    }
+  }
+
+  if (changed)
+    RefreshItemList();
+}
+
+void CCompressDialog::OnRemoveItems()
+{
+  CUIntVector indices;
+  int index = -1;
+  for (;;)
+  {
+    index = m_ItemList.GetNextItem(index, LVNI_SELECTED);
+    if (index < 0)
+      break;
+    LPARAM param;
+    if (m_ItemList.GetItemParam((unsigned)index, param))
+      indices.Add((unsigned)param);
+  }
+
+  if (indices.IsEmpty())
+    return;
+
+  for (unsigned i = indices.Size(); i != 0;)
+    Info.CensorPaths.Delete(indices[--i]);
+
+  RefreshItemList();
+}
+
+void CCompressDialog::OnDropFiles(HDROP hDrop)
+{
+  const UINT numFiles = ::DragQueryFileW(hDrop, 0xFFFFFFFF, NULL, 0);
+  bool changed = false;
+
+  for (UINT i = 0; i < numFiles; i++)
+  {
+    const UINT len = ::DragQueryFileW(hDrop, i, NULL, 0);
+    if (len == 0)
+      continue;
+    CObjArray<wchar_t> buffer((size_t)len + 1);
+    wchar_t *path = buffer.NonConstData();
+    path[0] = 0;
+    if (::DragQueryFileW(hDrop, i, path, len + 1) != 0)
+      if (AddCensorPath(UString(path)))
+        changed = true;
+  }
+
+  ::DragFinish(hDrop);
+  if (changed)
+    RefreshItemList();
+}
+
+void CCompressDialog::InitScroll()
+{
+  RECT workRect, windowRect, clientRect;
+  if (!NWindows::NControl::GetWorkAreaRect(&workRect, _window))
+    return;
+  if (!GetWindowRect(&windowRect) || !GetClientRect(&clientRect))
+    return;
+
+  const int windowW = RECT_SIZE_X(windowRect);
+  const int windowH = RECT_SIZE_Y(windowRect);
+  const int workW = RECT_SIZE_X(workRect);
+  const int workH = RECT_SIZE_Y(workRect);
+  if (windowH <= workH)
+    return;
+
+  const int fullClientH = RECT_SIZE_Y(clientRect);
+  const int nonClientH = windowH - fullClientH;
+  const int maxWindowH = workH - 8;
+  if (fullClientH <= 0 || maxWindowH <= nonClientH + 32)
+    return;
+
+  // Adding WS_VSCROLL removes scrollbar width from the client area.
+  // Increase the outer width so the existing control layout keeps its full width.
+  const int newW = windowW + ::GetSystemMetrics(SM_CXVSCROLL);
+  int x = windowRect.left - (newW - windowW) / 2;
+  int y = windowRect.top + (windowH - maxWindowH) / 2;
+  if (x < workRect.left)
+    x = workRect.left;
+  if (y < workRect.top)
+    y = workRect.top;
+  if (x + newW > workRect.left + workW)
+    x = workRect.left + workW - newW;
+  if (y + maxWindowH > workRect.top + workH)
+    y = workRect.top + workH - maxWindowH;
+  if (x < workRect.left)
+    x = workRect.left;
+  if (y < workRect.top)
+    y = workRect.top;
+
+  SetStyle(GetStyle() | WS_VSCROLL);
+  ::SetWindowPos(_window, NULL, x, y, newW, maxWindowH,
+      SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+
+  if (!GetClientRect(&clientRect))
+    return;
+  const int viewH = RECT_SIZE_Y(clientRect);
+  if (viewH <= 0 || viewH >= fullClientH)
+    return;
+
+  SCROLLINFO si;
+  memset(&si, 0, sizeof(si));
+  si.cbSize = sizeof(si);
+  si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL;
+  si.nMin = 0;
+  si.nMax = fullClientH - 1;
+  si.nPage = (UINT)viewH;
+  si.nPos = 0;
+  ::SetScrollInfo(_window, SB_VERT, &si, TRUE);
+}
+
+void CCompressDialog::ScrollTo(int pos)
+{
+  SCROLLINFO si;
+  memset(&si, 0, sizeof(si));
+  si.cbSize = sizeof(si);
+  si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+  if (!::GetScrollInfo(_window, SB_VERT, &si))
+    return;
+
+  const int maxPos = (int)si.nMax - (int)si.nPage + 1;
+  if (maxPos <= 0)
+    return;
+  if (pos < 0)
+    pos = 0;
+  if (pos > maxPos)
+    pos = maxPos;
+  if (pos == (int)si.nPos)
+    return;
+
+  const int oldPos = (int)si.nPos;
+  si.fMask = SIF_POS;
+  si.nPos = pos;
+  ::SetScrollInfo(_window, SB_VERT, &si, TRUE);
+  ::ScrollWindowEx(_window, 0, oldPos - pos,
+      NULL, NULL, NULL, NULL, SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE);
+}
+
+bool CCompressDialog::OnVScroll(WPARAM wParam)
+{
+  SCROLLINFO si;
+  memset(&si, 0, sizeof(si));
+  si.cbSize = sizeof(si);
+  si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_TRACKPOS;
+  if (!::GetScrollInfo(_window, SB_VERT, &si))
+    return false;
+
+  const int maxPos = (int)si.nMax - (int)si.nPage + 1;
+  if (maxPos <= 0)
+    return false;
+
+  int pos = (int)si.nPos;
+  const int line = ::GetSystemMetrics(SM_CXVSCROLL);
+  switch (LOWORD(wParam))
+  {
+    case SB_LINEUP: pos -= line; break;
+    case SB_LINEDOWN: pos += line; break;
+    case SB_PAGEUP: pos -= (int)si.nPage; break;
+    case SB_PAGEDOWN: pos += (int)si.nPage; break;
+    case SB_TOP: pos = 0; break;
+    case SB_BOTTOM: pos = maxPos; break;
+    case SB_THUMBPOSITION:
+    case SB_THUMBTRACK:
+      pos = si.nTrackPos;
+      break;
+    default:
+      break;
+  }
+  ScrollTo(pos);
+  return true;
+}
+
+bool CCompressDialog::OnMouseWheel(WPARAM wParam)
+{
+  SCROLLINFO si;
+  memset(&si, 0, sizeof(si));
+  si.cbSize = sizeof(si);
+  si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+  if (!::GetScrollInfo(_window, SB_VERT, &si))
+    return false;
+
+  const int maxPos = (int)si.nMax - (int)si.nPage + 1;
+  if (maxPos <= 0)
+    return false;
+
+  const int delta = (short)HIWORD(wParam);
+  if (delta == 0)
+    return true;
+  const int line = ::GetSystemMetrics(SM_CXVSCROLL);
+  ScrollTo((int)si.nPos - delta * 3 * line / WHEEL_DELTA);
+  return true;
+}
+
+#endif
 
 void CCompressDialog::CheckSFXControlsEnable()
 {
@@ -1145,6 +1500,23 @@ void SetErrorMessage_MemUsage(UString &s, UInt64 reqSize, UInt64 ramSize, UInt64
 
 void CCompressDialog::OnOK()
 {
+  {
+    unsigned numItems = 0;
+    FOR_VECTOR (i, Info.CensorPaths)
+      if (Info.CensorPaths[i].Include)
+        numItems++;
+    if (numItems == 0)
+    {
+      ShowErrorMessageHwndRes(*this, IDS_COMPRESS_NO_ITEMS);
+      return;
+    }
+    if (Get_ArcInfoEx().Flags_KeepName() && numItems != 1)
+    {
+      ShowErrorMessageHwndRes(*this, IDS_COMPRESS_SINGLE_STREAM_MULTI);
+      return;
+    }
+  }
+
   _password1Control.GetText(Info.Password);
   if (IsZipFormat())
   {
@@ -1380,6 +1752,15 @@ bool CCompressDialog::OnMessage(UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
   {
+    #ifndef UNDER_CE
+    case WM_DROPFILES:
+      OnDropFiles((HDROP)wParam);
+      return true;
+    case WM_VSCROLL:
+      return OnVScroll(wParam);
+    case WM_MOUSEWHEEL:
+      return OnMouseWheel(wParam);
+    #endif
     case k_Message_ArcChanged:
     {
       // UString path;

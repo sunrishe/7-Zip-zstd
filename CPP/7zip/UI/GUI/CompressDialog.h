@@ -7,6 +7,9 @@
 
 #include "../../../Windows/Control/ComboBox.h"
 #include "../../../Windows/Control/Edit.h"
+#include "../../../Windows/Control/ListView.h"
+
+#include <shellapi.h>
 
 #include "../Common/LoadCodecs.h"
 #include "../Common/ZipRegistry.h"
@@ -71,6 +74,8 @@ namespace NCompressDialog
     CBoolPair SetArcMTime;
     
     UString ArcPath; // in: Relative or abs ; out: Relative or abs
+
+    CObjectVector<NWildcard::CCensorPath> CensorPaths;
     
     bool GetFullPathName(UString &result) const;
 
@@ -169,6 +174,8 @@ private:
 
   NWindows::NControl::CComboBox m_UpdateMode;
   NWindows::NControl::CComboBox m_PathMode;
+
+  NWindows::NControl::CListView m_ItemList;
   
   NWindows::NControl::CEdit _password1Control;
   NWindows::NControl::CEdit _password2Control;
@@ -250,6 +257,19 @@ public:
 
   bool IsZipFormat();
   bool IsXzFormat();
+
+  void InitItemList();
+  void RefreshItemList();
+  void OnAddItems();
+  void OnRemoveItems();
+  void OnDropFiles(HDROP hDrop);
+  bool AddCensorPath(const UString &path);
+  #ifndef UNDER_CE
+  void InitScroll();
+  bool OnVScroll(WPARAM wParam);
+  bool OnMouseWheel(WPARAM wParam);
+  void ScrollTo(int pos);
+  #endif
 
   void SetEncryptionMethod();
 
@@ -383,7 +403,7 @@ public:
 
   INT_PTR Create(HWND wndParent = NULL)
   {
-    BIG_DIALOG_SIZE(400, 320);
+    BIG_DIALOG_SIZE(400, 408);
     return CModalDialog::Create(SIZED_DIALOG(IDD_COMPRESS), wndParent);
   }
 

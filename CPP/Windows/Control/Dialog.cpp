@@ -164,7 +164,7 @@ WINUSERAPI BOOL WINAPI GetMonitorInfoA(HMONITOR hMonitor, LPMONITORINFO lpmi);
 #endif
 #endif
 
-static bool GetWorkAreaRect(RECT *rect, HWND hwnd)
+bool GetWorkAreaRect(RECT *rect, HWND hwnd)
 {
   if (hwnd)
   {

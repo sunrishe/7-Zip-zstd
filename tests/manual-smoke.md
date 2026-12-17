@@ -69,6 +69,30 @@ reliably from the command-line test suite.
       base is retained while the old target extension is replaced. Confirm OK
       with an existing manual name still follows the update mode.
 
+## Add to Archive File List
+
+- [ ] Open "Add to Archive" for one or more selected files and verify the
+      initial entries show their name, size, and folder path.
+- [ ] Use "Add..." multiple times to add files from different folders, then
+      create the archive and verify every listed file is present.
+- [ ] Select one or more rows and use "Remove"; verify only those rows are
+      removed and the remaining entries still compress.
+- [ ] Drag files and folders from Explorer onto the dialog, including when the
+      list already contains entries; verify each dropped item is appended once.
+- [ ] Remove all rows and verify OK is rejected instead of creating an empty
+      archive.
+- [ ] Add a second item while a single-stream format such as gzip is selected,
+      verify the dialog asks for a multi-file format, then switch to 7z or zip
+      and verify the archive is created.
+- [ ] Cancel after adding or removing rows and verify no archive is created and
+      the original selection is unchanged.
+- [ ] Use a work area or display scaling where the full dialog is taller than
+      the screen. Verify the dialog fits within the work area, shows a vertical
+      scrollbar, and allows reaching the bottom controls with the scrollbar and
+      mouse wheel.
+- [ ] On a sufficiently large work area, verify no vertical scrollbar appears
+      and the dialog layout is unchanged.
+
 ## Restart-Safe Installer
 
 - [ ] Upgrade while no installed file is locked. Verify files are replaced

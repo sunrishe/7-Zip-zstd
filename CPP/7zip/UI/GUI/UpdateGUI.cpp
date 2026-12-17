@@ -314,7 +314,7 @@ static int FindUpdateMode(NCompressDialog::NUpdateMode::EEnum mode)
 
 static HRESULT ShowDialog(
     CCodecs *codecs,
-    const CObjectVector<NWildcard::CCensorPath> &censor,
+    CObjectVector<NWildcard::CCensorPath> &censor,
     CUpdateOptions &options,
     CUpdateCallbackGUI *callback, HWND hwndParent)
 {
@@ -385,6 +385,7 @@ static HRESULT ShowDialog(
 
   CCompressDialog dialog;
   NCompressDialog::CInfo &di = dialog.Info;
+  di.CensorPaths = censor;
   dialog.ArcFormats = &codecs->Formats;
   {
     CObjectVector<CCodecInfoUser> userCodecs;
@@ -453,6 +454,8 @@ static HRESULT ShowDialog(
 
   if (dialog.Create(hwndParent) != IDOK)
     return E_ABORT;
+
+  censor = di.CensorPaths;
 
   options.DeleteAfterCompressing = di.DeleteAfterCompressing;
 

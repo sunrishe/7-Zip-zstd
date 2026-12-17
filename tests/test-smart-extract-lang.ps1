@@ -30,7 +30,8 @@ function Assert-LangPatch {
   foreach ($name in @("zh-cn.txt", "zh-tw.txt")) {
     $path = Join-Path $Dir $name
     $text = [System.IO.File]::ReadAllText($path, $utf8)
-    foreach ($id in 2331..2335) {
+    $expectedIds = @(2331..2336) + @(2338..2341)
+    foreach ($id in $expectedIds) {
       $count = [regex]::Matches($text, "(?m)^$id\s*$").Count
       if ($count -ne 1) {
         throw "$name must contain id $id exactly once, got $count"
