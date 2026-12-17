@@ -38,6 +38,11 @@ reliably from the command-line test suite.
       to the configured flag defaults.
 - [ ] Start with a fresh settings key and with a pre-existing
       `ContextMenu` value. Verify the intended defaults for both cases.
+- [ ] With fresh format settings, open "Add to Archive" for each format and
+      verify the default compression level is the entry labeled "Normal".
+- [ ] Save non-default compression parameters for a format, then reopen the
+      dialog and use the context menu; verify the saved level is used instead
+      of the "Normal" default.
 
 ## Restart-Safe Installer
 

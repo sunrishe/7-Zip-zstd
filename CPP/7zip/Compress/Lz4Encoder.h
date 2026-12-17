@@ -15,6 +15,8 @@
 namespace NCompress {
 namespace NLZ4 {
 
+static const Byte kDefaultLevel = 6; // "Normal" preset in CompressDialog
+
 struct CProps
 {
   CProps() { clear (); }
@@ -23,7 +25,7 @@ struct CProps
     memset(this, 0, sizeof (*this));
     _ver_major = LZ4_VERSION_MAJOR;
     _ver_minor = LZ4_VERSION_MINOR;
-    _level = 3;
+    _level = kDefaultLevel;
   }
 
   Byte _ver_major;

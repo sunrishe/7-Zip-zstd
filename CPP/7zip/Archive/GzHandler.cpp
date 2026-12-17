@@ -39,6 +39,8 @@ namespace NGz {
   static const Byte kSignature_1 = 0x8B;
   static const Byte kSignature_2 = 8; //  NCompressionMethod::kDeflate
 
+  static const UInt32 kDefaultLevel = 7;
+
   // Latest versions of gzip program don't write comment field to gz archive.
   // We also don't write comment field to gz archive.
 
@@ -966,7 +968,9 @@ static HRESULT UpdateArchive(
   CMyComPtr2_Create<ICompressProgressInfo, CLocalProgress> lps;
   lps->Init(updateCallback, true);
   
-  item.ExtraFlags = props.GetLevel() >= 7 ?
+  const bool level_IsDefined = props.FindProp(NCoderPropID::kLevel) >= 0;
+  const UInt32 level = level_IsDefined ? props.GetLevel() : kDefaultLevel;
+  item.ExtraFlags = level >= 7 ?
       NExtraFlags::kMaximum :
       NExtraFlags::kFastest;
 
@@ -976,7 +980,10 @@ static HRESULT UpdateArchive(
 
   CMyComPtr2_Create<ICompressCoder, NEncoder::CCOMCoder> deflateEncoder;
 
-  RINOK(props.SetCoderProps(deflateEncoder.ClsPtr(), NULL))
+  CProps props2 = props;
+  if (!level_IsDefined)
+    props2.AddProp32(NCoderPropID::kLevel, kDefaultLevel);
+  RINOK(props2.SetCoderProps(deflateEncoder.ClsPtr(), NULL))
   RINOK(deflateEncoder.Interface()->Code(crcStream, outStream, NULL, NULL, lps))
 
   item.Crc = crcStream->GetCRC();

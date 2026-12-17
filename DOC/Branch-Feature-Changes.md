@@ -9,6 +9,7 @@
 | `SR v1.0.0` | 功能 | 新增流式智能解压与单 TAR 处理 |
 | `SR v1.1.0` | 功能 | 新增可配置的右键菜单压缩格式 |
 | `SR v1.2.0` | 功能 | Windows 安装器安全升级，使用 Restart Manager 或安全延迟替换完成文件更新 |
+| `SR v1.3.0` | 功能 | 统一各新增压缩格式的默认为“标准”等级 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -166,3 +167,42 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 构建集成：`C/Util/7zipInstall/7zipInstall.dsp`、`C/Util/7zipInstall/makefile`
 - 回归检查：`tests/check-installer-imports.ps1`
 - 手工场景：`tests/manual-smoke.md`
+
+## 默认压缩参数与默认等级
+
+下表适用于命令行直接创建、右键菜单直接创建，以及没有保存过格式参数的情况。默认值来自各格式 handler/codec 的初始值。
+
+| 格式 | 默认方法 | 默认等级 | 默认线程 | 其他默认值 |
+| --- | --- | --- | --- | --- |
+| `7z` | LZMA2 | 5 | 自动（按 CPU） | 字典 32 MiB，默认 solid；等级 0 使用 Copy |
+| `zip` | Deflate | 5 | 自动（按 CPU、文件数和内存限制） | 等级 0 使用 Store，失败时可回退 Store |
+| `gz` | Deflate | 7 | 单线程 | 等级低于 7 时写 Fastest 标志 |
+| `bz2` | BZip2 | 5 | 自动（按 CPU） | 块大小约 900 KiB，1 pass |
+| `xz` | LZMA2 | 5 | 自动（按 CPU） | 字典 32 MiB，校验 CRC32 |
+| `zst` | Zstd | 11 | 自动（按 CPU） | 写入字典 ID 和 checksum 标志 |
+| `br` | Brotli | 6 | 单线程 | 原始 `.br` 使用单线程 |
+| `lz4` | LZ4 | 6 | 1 线程 | 等级范围 1..12 |
+| `lz5` | LZ5 | 7 | 自动（按 CPU） | 等级范围 1..15 |
+| `liz` | Lizard | 15 | 自动（按 CPU） | 15 是 M1/FastLZ4 的标准等级 |
+| `tar` | 不压缩 | 不适用 | 不适用 | 默认 GNU tar 风格 |
+| `wim` | 不压缩 | 不适用 | 不适用 | 头部和资源均未压缩 |
+
+默认等级对应“添加到压缩包”对话框中各格式压缩等级的“标准”项：
+
+- 7z、zip、bzip2、xz 的标准等级是 5；gzip 的标准等级是 7。
+- Zstandard 的标准等级是 11，Brotli 是 6，LZ4 是 6，LZ5 是 7，Lizard M1 是 15。
+- Lizard M2/M3/M4 的标准等级分别是 25/35/45。
+- 新增格式的原默认等级（Zstd、Brotli、LZ4、LZ5 为 3，Lizard 为 10）已调整为上述标准等级。
+
+用户保存过格式压缩参数时，这些参数优先于默认等级：
+
+- “添加到压缩包”对话框从注册表读取该格式的参数；存在已保存等级时继续使用，没有时才选中当前格式/方法的“标准”等级。
+- 右键菜单复用该格式已保存的压缩参数；没有保存项时使用上表的 handler/codec 默认值。
+- `CompressFormats.h` 只定义菜单标志、格式类型和扩展名，不保存压缩等级等参数。
+
+相关实现：
+
+- 对话框默认等级选择：`CPP/7zip/UI/GUI/CompressDialog.cpp`
+- 右键菜单参数转发：`CPP/7zip/UI/Common/CompressCall.cpp`
+- GZip 默认等级：`CPP/7zip/Archive/GzHandler.cpp`
+- codec 默认等级：`CPP/7zip/Compress/ZstdEncoder.h`、`BrotliEncoder.h`、`Lz4Encoder.h`、`Lz5Encoder.h`、`LizardEncoder.h`

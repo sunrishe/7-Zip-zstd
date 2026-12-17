@@ -19,7 +19,7 @@ CEncoder::CEncoder():
   _numThreads(NWindows::NSystem::GetNumberOfProcessors()),
   _Max(false),
   _Long(-1),
-  _Level(ZSTD_CLEVEL_DEFAULT),
+  _Level(kDefaultLevel),
   _Strategy(-1),
   _WindowLog(-1),
   _HashLog(-1),

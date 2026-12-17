@@ -16,6 +16,8 @@
 namespace NCompress {
 namespace NLIZARD {
 
+static const Byte kDefaultLevel = 15; // "Normal" preset in CompressDialog
+
 struct CProps
 {
   CProps() { clear (); }
@@ -24,7 +26,7 @@ struct CProps
     memset(this, 0, sizeof (*this));
     _ver_major = LIZARD_VERSION_MAJOR;
     _ver_minor = LIZARD_VERSION_MINOR;
-    _level = LIZARDMT_LEVEL_MIN;
+    _level = kDefaultLevel;
   }
 
   Byte _ver_major;

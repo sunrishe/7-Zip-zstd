@@ -1708,8 +1708,8 @@ void CCompressDialog::SetLevel2()
         LevelsMask = g_Formats[10].LevelsMask;
     }
   }
-  UInt32 level = m_Level.GetCount() > 0 ? (UInt32)m_Level.GetItemData_of_CurSel() : (LevelsEnd - LevelsStart + 1) / 2;
-  m_Level.ResetContent();
+  UInt32 level = 0;
+  bool level_WasDefined = false;
   {
     int index = FindRegistryFormat(ai.Name);
     if (index >= 0)
@@ -1719,11 +1719,13 @@ void CCompressDialog::SetLevel2()
         || (id == kZSTD && fo.Level > Z7_ZSTD_FAST_LEV_INC && fo.Level <= Z7_ZSTD_FAST_LEV_INC + 64)
       ) {
         level = (Int32)fo.Level;
-      } else {
-        level = (Int32)(LevelsEnd - (LevelsStart > 0 ? LevelsStart : 0) + 1) / 2;
+        level_WasDefined = true;
       }
     }
   }
+  m_Level.ResetContent();
+  UInt32 normalLevel = 0;
+  bool normalLevel_Defined = false;
 
   const WCHAR t[] = L"Level ";
   const WCHAR tf[] = L"Fast ";
@@ -1766,12 +1768,19 @@ void CCompressDialog::SetLevel2()
     {
       // skip level 0 (store) if not supported
       if (j == 0 && ir != 0) j = 1;
+      if (j == 3)
+      {
+        normalLevel = i >= 0 ? (UInt32)i : (UInt32)(Z7_ZSTD_FAST_LEV_INC - i);
+        normalLevel_Defined = true;
+      }
       s += L" (";
       s += LangString(g_Levels[j++]);
       s += L")";
     }
     m_Level.AddString_SetItemData(s, (LPARAM)(i >= 0 ? i : Z7_ZSTD_FAST_LEV_INC - i));
   }
+  if (!level_WasDefined)
+    level = normalLevel_Defined ? normalLevel : 0;
   if (m_Level.GetCount() > 1) { // ultimate level (max possible or zstd --max if allowed)
     UString s;
     if (id == kZSTD) {
