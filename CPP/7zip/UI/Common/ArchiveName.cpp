@@ -2,10 +2,7 @@
 
 #include "StdAfx.h"
 
-#include "../../../../C/Sort.h"
-
 #include "../../../Common/Wildcard.h"
-#include "../../../Common/StringToInt.h"
 
 #include "../../../Windows/FileDir.h"
 #include "../../../Windows/FileName.h"
@@ -16,17 +13,6 @@
 using namespace NWindows;
 using namespace NFile;
 
-
-static const char * const g_ArcExts =
-        "7z"
-  "\0"  "zip"
-  "\0"  "tar"
-  "\0"  "wim"
-  "\0";
-
-static const char * const g_HashExts =
-  "sha256"
-  "\0";
 
 static bool ArchiveFileNameExists(const UString &dirPrefix, const UString &name)
 {
@@ -147,76 +133,6 @@ UString CreateArchiveName(
     }
   }
   name = Get_Correct_FsFile_Name(name);
-
-  CRecordVector<UInt32> ids;
-  bool simple_IsAllowed = true;
-  // for (int y = 0; y < 10000; y++) // for debug
-  {
-    // ids.Clear();
-    UString n;
-
-    FOR_VECTOR (i, paths)
-    {
-      const UString &a = paths[i];
-      const int slash = a.ReverseFind_PathSepar();
-      // if (name.Len() >= a.Len() - slash + 1) continue;
-      const wchar_t *s = a.Ptr(slash + 1);
-      if (!IsPath1PrefixedByPath2(s, name))
-        continue;
-      s += name.Len();
-      const char *exts = isHash ? g_HashExts : g_ArcExts;
-
-      for (;;)
-      {
-        const char *ext = exts;
-        const unsigned len = MyStringLen(ext);
-        if (len == 0)
-          break;
-        exts += len + 1;
-        n = s;
-        if (n.Len() <= len)
-          continue;
-        if (!StringsAreEqualNoCase_Ascii(n.RightPtr(len), ext))
-          continue;
-        n.DeleteFrom(n.Len() - len);
-        if (n.Back() != '.')
-          continue;
-        n.DeleteBack();
-        if (n.IsEmpty())
-        {
-          simple_IsAllowed = false;
-          break;
-        }
-        if (n.Len() < 2)
-          continue;
-        if (n[0] != '_')
-          continue;
-        const wchar_t *end;
-        const UInt32 v = ConvertStringToUInt32(n.Ptr(1), &end);
-        if (*end != 0)
-          continue;
-        ids.Add(v);
-        break;
-      }
-    }
-  }
-
   baseName = name;
-  if (!simple_IsAllowed)
-  {
-    HeapSort(ids.NonConstData(), ids.Size());
-    UInt32 v = 2;
-    const unsigned num = ids.Size();
-    for (unsigned i = 0; i < num; i++)
-    {
-      const UInt32 id = ids[i];
-      if (id > v)
-        break;
-      if (id == v)
-        v = id + 1;
-    }
-    name.Add_Char('_');
-    name.Add_UInt32(v);
-  }
   return name;
 }

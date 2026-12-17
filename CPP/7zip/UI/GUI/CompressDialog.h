@@ -72,9 +72,6 @@ namespace NCompressDialog
     
     UString ArcPath; // in: Relative or abs ; out: Relative or abs
     
-    // FString CurrentDirPrefix;
-    bool KeepName;
-
     bool GetFullPathName(UString &result) const;
 
     int FormatIndex;
@@ -186,7 +183,9 @@ private:
 
   int _default_encryptionMethod_Index;
 
-  int m_PrevFormat;
+  UString m_ArchiveBaseName;
+  UString m_AutoArchiveName;
+  UString m_CurrentTargetExtension;
   UString DirPrefix;
   UString StartDirPrefix;
 
@@ -198,6 +197,7 @@ public:
   NCompression::CInfo m_RegistryInfo;
 
   void SetArchiveName(const UString &name);
+  UString GetTargetExtension();
   int FindRegistryFormat(const UString &name);
   unsigned FindRegistryFormat_Always(const UString &name);
 
@@ -209,7 +209,7 @@ public:
   NCompression::CFormatOptions &Get_FormatOptions();
 
   void CheckSFXNameChange();
-  void SetArchiveName2(bool prevWasSFX);
+  void SetArchiveName2();
   
   unsigned GetStaticFormatIndex();
 
@@ -380,7 +380,6 @@ public:
   void SetMethods(const CObjectVector<CCodecInfoUser> &userCodecs);
 
   NCompressDialog::CInfo Info;
-  UString OriginalFileName; // for bzip2, gzip2
 
   INT_PTR Create(HWND wndParent = NULL)
   {

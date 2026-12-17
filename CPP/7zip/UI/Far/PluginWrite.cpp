@@ -12,6 +12,7 @@
 #include "../../../Windows/FileName.h"
 #include "../../../Windows/FileFind.h"
 
+#include "../Common/ArchiveName.h"
 #include "../Common/ZipRegistry.h"
 
 #include "../Agent/Agent.h"
@@ -360,19 +361,6 @@ UString CParsedPath::MergePath() const
 }
 
 
-static void SetArcName(UString &arcName, const CArcInfoEx &arcInfo)
-{
-  if (!arcInfo.Flags_KeepName())
-  {
-    int dotPos = arcName.ReverseFind_Dot();
-    int slashPos = arcName.ReverseFind_PathSepar();
-    if (dotPos > slashPos + 1)
-      arcName.DeleteFrom(dotPos);
-  }
-  arcName.Add_Dot();
-  arcName += arcInfo.GetMainExt();
-}
-
 HRESULT CompressFiles(const CObjectVector<PluginPanelItem> &pluginPanelItems)
 {
   if (pluginPanelItems.Size() == 0)
@@ -431,28 +419,16 @@ HRESULT CompressFiles(const CObjectVector<PluginPanelItem> &pluginPanelItems)
   if (archiverIndex < 0)
     throw "there is no output handler";
 
-  UString resultPath;
-  {
-    CParsedPath parsedPath;
-    parsedPath.ParsePath(fileNames.Front());
-    if (parsedPath.PathParts.Size() == 0)
-      return E_FAIL;
-    if (fileNames.Size() == 1 || parsedPath.PathParts.Size() == 1)
-    {
-      // CSysString pureName, dot, extension;
-      resultPath = parsedPath.PathParts.Back();
-    }
-    else
-    {
-      parsedPath.PathParts.DeleteBack();
-      resultPath = parsedPath.PathParts.Back();
-    }
-  }
-  UString archiveNameSrc = resultPath;
-  UString arcName = archiveNameSrc;
-
-  int prevFormat = archiverIndex;
-  SetArcName(arcName, codecs->Formats[archiverIndex]);
+  UString unusedBaseName;
+  UString archiveBaseName = CreateArchiveName(
+      fileNames,
+      false, // isHash
+      NULL,  // fi
+      unusedBaseName);
+  UString currentTargetExtension = codecs->Formats[archiverIndex].GetMainExt();
+  UString autoArchiveName = GetUniqueArchiveName(
+      UString(), archiveBaseName, currentTargetExtension);
+  UString arcName = autoArchiveName;
   
   const CActionSet *actionSet = &k_ActionSet_Add;
 
@@ -567,30 +543,24 @@ HRESULT CompressFiles(const CObjectVector<PluginPanelItem> &pluginPanelItems)
           NULL, archiverNames, archiverIndex);
       if (index >= 0)
       {
-        const CArcInfoEx &prevArchiverInfo = codecs->Formats[prevFormat];
-        if (prevArchiverInfo.Flags_KeepName())
-        {
-          const UString &prevExtension = prevArchiverInfo.GetMainExt();
-          const unsigned prevExtensionLen = prevExtension.Len();
-          if (arcName.Len() >= prevExtensionLen &&
-              MyStringCompareNoCase(arcName.RightPtr(prevExtensionLen), prevExtension) == 0)
-          {
-            const unsigned pos = arcName.Len() - prevExtensionLen;
-            if (pos > 2)
-            {
-              if (arcName[pos - 1] == '.')
-                arcName.DeleteFrom(pos - 1);
-            }
-          }
-        }
-
         archiverIndex = (int)indices[index];
-        const CArcInfoEx &arcInfo = codecs->Formats[archiverIndex];
-        prevFormat = archiverIndex;
-        
-        if (arcInfo.Flags_KeepName())
-          arcName = archiveNameSrc;
-        SetArcName(arcName, arcInfo);
+        if (arcName != autoArchiveName)
+        {
+          if (!currentTargetExtension.IsEmpty())
+          {
+            UString oldExtension;
+            oldExtension.Add_Dot();
+            oldExtension += currentTargetExtension;
+            if (arcName.Len() >= oldExtension.Len() &&
+                MyStringCompareNoCase(arcName.RightPtr(oldExtension.Len()), oldExtension) == 0)
+              arcName.DeleteFrom(arcName.Len() - oldExtension.Len());
+          }
+          archiveBaseName = arcName;
+        }
+        currentTargetExtension = codecs->Formats[archiverIndex].GetMainExt();
+        autoArchiveName = GetUniqueArchiveName(
+            UString(), archiveBaseName, currentTargetExtension);
+        arcName = autoArchiveName;
       }
       continue;
     }

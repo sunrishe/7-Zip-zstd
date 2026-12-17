@@ -49,6 +49,26 @@ reliably from the command-line test suite.
       dialog and use the context menu; verify the saved level is used instead
       of the "Normal" default.
 
+## Archive Names
+
+- [ ] With one non-TAR source that has a single extension (for example
+      `payload.txt`), verify the Add to Archive dialog uses the stripped source
+      base (`payload.7z`, `payload.zst`) and keeps that base while switching
+      formats. Verify the direct context-menu format entries use the same base.
+- [ ] With one `.tar` source, verify container and single-stream targets keep
+      `.tar` in the base (for example `payload.tar.zst`), and collision numbers
+      are inserted before `.tar`.
+- [ ] When target files already exist, switch formats in the Add to Archive
+      dialog and verify `_2`/`_3` numbering is recalculated for the current
+      target only and is not inherited from the previous format. Toggle SFX
+      on and off and verify it uses the same target-name check.
+- [ ] Verify SHA-256 generation uses the same target collision check while
+      keeping the source filename as its base, and that the Far plugin uses
+      the same base, format-switch, and collision behavior for one file.
+- [ ] Manually edit the archive name, switch formats, and verify the manual
+      base is retained while the old target extension is replaced. Confirm OK
+      with an existing manual name still follows the update mode.
+
 ## Restart-Safe Installer
 
 - [ ] Upgrade while no installed file is locked. Verify files are replaced

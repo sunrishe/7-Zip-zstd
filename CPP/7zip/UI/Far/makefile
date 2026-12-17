@@ -60,18 +60,21 @@ WIN_OBJS = \
   $O\MethodProps.obj \
   $O\ProgressUtils.obj \
   $O\PropId.obj \
+  $O\StreamBinder.obj \
   $O\StreamObjects.obj \
   $O\StreamUtils.obj \
   $O\UniqBlocks.obj \
 
 UI_COMMON_OBJS = \
   $O\ArchiveExtractCallback.obj \
+  $O\ArchiveName.obj \
   $O\ArchiveOpenCallback.obj \
   $O\DefaultName.obj \
   $O\EnumDirItems.obj \
   $O\ExtractingFilePath.obj \
   $O\HashCalc.obj \
   $O\LoadCodecs.obj \
+  $O\NestedTar.obj \
   $O\OpenArchive.obj \
   $O\PropIDUtils.obj \
   $O\SetProperties.obj \

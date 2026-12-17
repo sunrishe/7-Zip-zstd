@@ -12,6 +12,7 @@
 | `SR v1.3.0` | 功能 | 统一各新增压缩格式的默认为“标准”等级 |
 | `SR v1.4.0` | 功能 | File Manager 支持按 Esc 关闭主窗口 |
 | `SR v1.5.0` | 功能 | 归档目标名避让重名并保留单 TAR 源文件的名称 |
+| `SR v1.6.0` | 功能 | 统一右键菜单、对话框、SFX、Hash、File Manager 和 Far 的归档命名规则 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -224,17 +225,19 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 主窗口关闭流程：`CPP/7zip/UI/FileManager/FM.cpp`
 - 手工验证：`tests/manual-smoke.md`
 
-## 功能五：归档目标名避让与单 TAR 名称保留
+## 功能五：归档名统一生成与目标避让
 
-- 生成最终归档名后检查目标目录中是否已存在同名文件；存在时依次使用 `_2`、`_3` 等编号。
-- 单个 `.tar` 源文件保留 `.tar` 后缀；避让编号插在 `.tar` 之前，例如 `update_projects_2.tar.7z`。
-- 覆盖 Explorer 右键直接格式菜单、Explorer/File Manager 的 Add to Archive 对话框，以及 File Manager 拖拽新建归档；所有可选目标格式使用同一命名逻辑。
-- 用户手动在对话框中指定已存在的归档名时，仍按 Update mode 的显式更新流程处理。
+- 归档基础名由源选择和输出类别统一确定：单个 `.tar` 源文件保留 `.tar`；其他单扩展文件去掉源扩展名；多扩展名、目录和多选保持既有规则。Hash 输出仍以完整源文件名作为基础名。
+- 最终名称统一追加当前目标扩展名，并检查目标目录中是否已有同名文件；已存在时依次尝试 `_2`、`_3`。基础名以 `.tar` 结尾时，编号插在 `.tar` 之前，例如 `update_projects_2.tar.7z`。
+- Explorer 右键直接格式菜单、Hash 生成、Add to Archive 初始名与格式切换、SFX 切换、File Manager 新建归档以及 Far 插件共用同一套基础名和最终名称避让函数；切换格式不会沿用上一个目标格式产生的编号。
+- 单流格式不再在对话框中改用原始文件名作为归档基础名，右键菜单与对话框得到的名称保持一致。
+- 手动修改归档名后切换格式时保留手改基础名并替换上一个目标扩展名；手动确认已存在的归档名时仍按 Update mode 的显式更新流程处理。
 
 相关实现：
 
 - 唯一名称检查：`CPP/7zip/UI/Common/ArchiveName.cpp/.h`
 - Explorer 右键名称：`CPP/7zip/UI/Explorer/ContextMenu.cpp`
 - 对话框名称：`CPP/7zip/UI/GUI/CompressDialog.cpp`
-- 单 TAR 对话框保留名：`CPP/7zip/UI/GUI/UpdateGUI.cpp`
+- 单文件格式能力与对话框入口：`CPP/7zip/UI/GUI/UpdateGUI.cpp`
+- Far 插件名称与构建对象：`CPP/7zip/UI/Far/PluginWrite.cpp`、`CPP/7zip/UI/Far/makefile`
 - 7zG 构建对象：`CPP/7zip/UI/GUI/makefile`

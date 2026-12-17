@@ -1091,6 +1091,7 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
     if ((contextMenuFlags & NContextMenuFlags::kCompressEmail) != 0 && !_dropMode)
     {
       CCommandMapItem cmi;
+      cmi.Folder = fs2us(folderPrefix);
       cmi.ArcName = arcName;
       AddCommand(kCompressEmail, mainString, cmi);
       MyInsertMenu(popupMenu, subIndex++, currentCommandID++, mainString, bitmap);
@@ -1101,6 +1102,7 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
     {
       CCommandMapItem cmi;
       UString s;
+      cmi.Folder = fs2us(folderPrefix);
       cmi.ArcName = arcName_7z;
       cmi.ArcType = "7z";
       cmi.ArcExtension = "7z";
@@ -1115,6 +1117,7 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
     {
       CCommandMapItem cmi;
       UString s;
+      cmi.Folder = fs2us(folderPrefix);
       cmi.ArcName = arcName_zip;
       cmi.ArcType = "zip";
       cmi.ArcExtension = "zip";
@@ -1220,20 +1223,24 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
           ODS("### Hash CreateArchiveName Start")
           // for (int y = 0; y < 10000; y++) // for debug
           // if (fileNames->Size() == 1) name = fs2us(fi0.Name); else
+          UString baseName;
           name = CreateArchiveName(
               *fileNames,
               true, // isHash
               fileNames->Size() == 1 ? &fi0 : NULL,
-              showName);
+              baseName);
+          cmi.Folder = fs2us(folderPrefix);
+          name = GetUniqueArchiveName(cmi.Folder, name, UString("sha256"));
           if (needReduce)
+          {
+            showName = baseName;
             showName += "_";
+            showName += ".sha256";
+          }
           else
             showName = name;
 
           ODS("### Hash CreateArchiveName END")
-          name += ".sha256";
-          showName += ".sha256";
-          cmi.Folder = fs2us(folderPrefix);
           cmi.ArcName = name;
           s = "SHA2-256 -> ";
           s += showName;
@@ -1437,32 +1444,6 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
       case kCompressToZipEmail:
       case kCompressToFormat:
       {
-        UString arcName = cmi.ArcName;
-        if (_fileNames_WereReduced)
-        {
-          UString arcName_base;
-          arcName = CreateArchiveName(
-              _fileNames,
-              false, // isHash
-              NULL, // fi0
-              arcName_base);
-          UString postfix;
-          if (!cmi.ArcExtension.IsEmpty())
-            postfix = cmi.ArcExtension;
-          else if (cmdID == kCompressTo7z ||
-              cmdID == kCompressTo7zEmail)
-            postfix = "7z";
-          else if (
-              cmdID == kCompressToZip ||
-              cmdID == kCompressToZipEmail)
-            postfix = "zip";
-          if (!postfix.IsEmpty())
-          {
-            arcName.Add_Dot();
-            arcName += postfix;
-          }
-        }
-
         const bool email =
             cmdID == kCompressEmail ||
             cmdID == kCompressTo7zEmail ||
@@ -1472,15 +1453,26 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
             cmdID == kCompressEmail;
         const bool addExtension = showDialog;
 
-        if (!email && !showDialog && !cmi.ArcExtension.IsEmpty())
+        UString unusedBaseName;
+        const UString baseName = CreateArchiveName(
+            _fileNames,
+            false, // isHash
+            NULL, // fi0
+            unusedBaseName);
+        UString arcName = baseName;
+
+        if (!showDialog)
         {
-          UString unusedBaseName;
-          const UString baseName = CreateArchiveName(
-              _fileNames,
-              false, // isHash
-              NULL, // fi0
-              unusedBaseName);
-          arcName = GetUniqueArchiveName(cmi.Folder, baseName, cmi.ArcExtension);
+          UString extension = cmi.ArcExtension;
+          if (extension.IsEmpty())
+          {
+            if (cmdID == kCompressTo7z || cmdID == kCompressTo7zEmail)
+              extension = "7z";
+            else if (cmdID == kCompressToZip || cmdID == kCompressToZipEmail)
+              extension = "zip";
+          }
+          if (!extension.IsEmpty())
+            arcName = GetUniqueArchiveName(cmi.Folder, baseName, extension);
         }
 
         CompressFiles(cmi.Folder,
@@ -1525,16 +1517,12 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
             UString generateName;
             if (cmdID == kHash_Generate_SHA256)
             {
-              generateName = cmi.ArcName;
-              if (_fileNames_WereReduced)
-              {
-                UString arcName_base;
-                generateName = CreateArchiveName(_fileNames,
-                    true, // isHash
-                    NULL, // fi0
-                    arcName_base);
-                generateName += ".sha256";
-              }
+              UString baseName;
+              const UString nameBase = CreateArchiveName(_fileNames,
+                  true, // isHash
+                  NULL, // fi0
+                  baseName);
+              generateName = GetUniqueArchiveName(cmi.Folder, nameBase, UString("sha256"));
             }
             CalcChecksum(_fileNames, (UString)hc.MethodName,
                 cmi.Folder, generateName);

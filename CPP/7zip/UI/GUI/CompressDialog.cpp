@@ -882,31 +882,7 @@ static int GetExtDotPos(const UString &s)
 
 void CCompressDialog::OnButtonSFX()
 {
-  UString fileName;
-  m_ArchivePath.GetText(fileName);
-  const int dotPos = GetExtDotPos(fileName);
-  if (IsSFX())
-  {
-    if (dotPos >= 0)
-      fileName.DeleteFrom(dotPos);
-    fileName += kExeExt;
-    m_ArchivePath.SetText(fileName);
-  }
-  else
-  {
-    if (dotPos >= 0)
-    {
-      const UString ext = fileName.Ptr(dotPos);
-      if (ext.IsEqualTo_Ascii_NoCase(kExeExt))
-      {
-        fileName.DeleteFrom(dotPos);
-        m_ArchivePath.SetText(fileName);
-      }
-    }
-    SetArchiveName2(false); // it's for OnInit
-  }
-
-  // CheckVolumeEnable();
+  SetArchiveName2();
 }
 
 
@@ -1067,6 +1043,7 @@ void CCompressDialog::OnButtonSetArchive()
     return;
   
   path = bi.FilePath;
+  m_AutoArchiveName.Empty();
 
   if (isSFX)
   {
@@ -1107,6 +1084,7 @@ void CCompressDialog::OnButtonSetArchive()
     m_Format.SetCurSel(bi.FilterIndex);
     SaveOptionsInMem();
     FormatChanged(true); // isChanged
+    m_CurrentTargetExtension = GetTargetExtension();
     return;
   }
   
@@ -1364,14 +1342,21 @@ void CCompressDialog::OnHelp()
 
 void CCompressDialog::ArcPath_WasChanged(const UString &path)
 {
+  m_AutoArchiveName.Empty();
   const int dotPos = GetExtDotPos(path);
   if (dotPos < 0)
+  {
+    m_CurrentTargetExtension = GetTargetExtension();
     return;
+  }
   const UString ext = path.Ptr(dotPos + 1);
   {
     const CArcInfoEx &ai = Get_ArcInfoEx();
     if (ai.FindExtension(ext) >= 0)
+    {
+      m_CurrentTargetExtension = GetTargetExtension();
       return;
+    }
   }
 
   const unsigned count = (unsigned)m_Format.GetCount();
@@ -1383,9 +1368,11 @@ void CCompressDialog::ArcPath_WasChanged(const UString &path)
       m_Format.SetCurSel(i);
       SaveOptionsInMem();
       FormatChanged(true); // isChanged
+      m_CurrentTargetExtension = GetTargetExtension();
       return;
     }
   }
+  m_CurrentTargetExtension = GetTargetExtension();
 }
 
 
@@ -1440,10 +1427,9 @@ bool CCompressDialog::OnCommand(unsigned code, unsigned itemID, LPARAM lParam)
       
       case IDC_COMPRESS_FORMAT:
       {
-        const bool isSFX = IsSFX();
         SaveOptionsInMem();
         FormatChanged(true); // isChanged
-        SetArchiveName2(isSFX);
+        SetArchiveName2();
         return true;
       }
       
@@ -1471,7 +1457,7 @@ bool CCompressDialog::OnCommand(unsigned code, unsigned itemID, LPARAM lParam)
         CheckSFXNameChange();
         SetMemoryUsage();
         if (Get_ArcInfoEx().Flags_HashHandler())
-          SetArchiveName2(false);
+          SetArchiveName2();
 
         return true;
       }
@@ -1540,78 +1526,61 @@ void CCompressDialog::CheckSFXNameChange()
   const bool isSFX = IsSFX();
   CheckSFXControlsEnable();
   if (isSFX != IsSFX())
-    SetArchiveName2(isSFX);
+    SetArchiveName2();
 }
 
-void CCompressDialog::SetArchiveName2(bool prevWasSFX)
+void CCompressDialog::SetArchiveName2()
 {
   UString fileName;
   m_ArchivePath.GetText(fileName);
-  const CArcInfoEx &prevArchiverInfo = (*ArcFormats)[m_PrevFormat];
-  if (prevArchiverInfo.Flags_KeepName() || Info.KeepName)
+  UString baseName = m_ArchiveBaseName;
+  if (m_AutoArchiveName.IsEmpty() || fileName != m_AutoArchiveName)
   {
-    UString prevExtension;
-    if (prevWasSFX)
-      prevExtension = kExeExt;
-    else
+    baseName = fileName;
+    if (!m_CurrentTargetExtension.IsEmpty())
     {
-      prevExtension.Add_Dot();
-      prevExtension += prevArchiverInfo.GetMainExt();
+      UString oldExtension;
+      oldExtension.Add_Dot();
+      oldExtension += m_CurrentTargetExtension;
+      if (baseName.Len() >= oldExtension.Len() &&
+          StringsAreEqualNoCase(baseName.RightPtr(oldExtension.Len()), oldExtension))
+        baseName.DeleteFrom(baseName.Len() - oldExtension.Len());
     }
-    const unsigned prevExtensionLen = prevExtension.Len();
-    if (fileName.Len() >= prevExtensionLen)
-      if (StringsAreEqualNoCase(fileName.RightPtr(prevExtensionLen), prevExtension))
-        fileName.DeleteFrom(fileName.Len() - prevExtensionLen);
   }
-  SetArchiveName(fileName);
+  SetArchiveName(baseName);
 }
 
-// if type.KeepName then use OriginalFileName
-// else if !KeepName remove extension
-// add new extension
+UString CCompressDialog::GetTargetExtension()
+{
+  if (IsSFX())
+    return UString(L"exe");
+  const CArcInfoEx &ai = Get_ArcInfoEx();
+  UString extension = ai.GetMainExt();
+  if (ai.Flags_HashHandler())
+  {
+    UString estimatedName;
+    GetMethodSpec(estimatedName);
+    if (!estimatedName.IsEmpty())
+    {
+      extension = estimatedName;
+      extension.MakeLower_Ascii();
+    }
+  }
+  return extension;
+}
 
 void CCompressDialog::SetArchiveName(const UString &name)
 {
-  UString fileName = name;
   Info.FormatIndex = (int)GetFormatIndex();
-  const CArcInfoEx &ai = (*ArcFormats)[Info.FormatIndex];
-  m_PrevFormat = Info.FormatIndex;
-  if (ai.Flags_KeepName())
-  {
-    fileName = OriginalFileName;
-  }
-  else
-  {
-    if (!Info.KeepName)
-    {
-      int dotPos = GetExtDotPos(fileName);
-      if (dotPos >= 0)
-        fileName.DeleteFrom(dotPos);
-    }
-  }
 
-  UString extension;
-  if (IsSFX())
-    extension = L"exe";
-  else
-  {
-    extension = ai.GetMainExt();
-    if (ai.Flags_HashHandler())
-    {
-      UString estimatedName;
-      GetMethodSpec(estimatedName);
-      if (!estimatedName.IsEmpty())
-      {
-        extension = estimatedName;
-        extension.MakeLower_Ascii();
-      }
-    }
-  }
-
+  const UString extension = GetTargetExtension();
   UString dirPrefix = DirPrefix;
   if (dirPrefix.IsEmpty())
     dirPrefix = StartDirPrefix;
-  fileName = GetUniqueArchiveName(dirPrefix, fileName, extension);
+  const UString fileName = GetUniqueArchiveName(dirPrefix, name, extension);
+  m_ArchiveBaseName = name;
+  m_CurrentTargetExtension = extension;
+  m_AutoArchiveName = fileName;
   m_ArchivePath.SetText(fileName);
 }
 
