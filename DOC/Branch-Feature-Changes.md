@@ -11,6 +11,7 @@
 | `SR v1.2.0` | 功能 | Windows 安装器安全升级，使用 Restart Manager 或安全延迟替换完成文件更新 |
 | `SR v1.3.0` | 功能 | 统一各新增压缩格式的默认为“标准”等级 |
 | `SR v1.4.0` | 功能 | File Manager 支持按 Esc 关闭主窗口 |
+| `SR v1.5.0` | 功能 | 归档目标名避让重名并保留单 TAR 源文件的名称 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -222,3 +223,18 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - `Esc` 关闭命令处理：`CPP/7zip/UI/FileManager/MyLoadMenu.cpp`
 - 主窗口关闭流程：`CPP/7zip/UI/FileManager/FM.cpp`
 - 手工验证：`tests/manual-smoke.md`
+
+## 功能五：归档目标名避让与单 TAR 名称保留
+
+- 生成最终归档名后检查目标目录中是否已存在同名文件；存在时依次使用 `_2`、`_3` 等编号。
+- 单个 `.tar` 源文件保留 `.tar` 后缀；避让编号插在 `.tar` 之前，例如 `update_projects_2.tar.7z`。
+- 覆盖 Explorer 右键直接格式菜单、Explorer/File Manager 的 Add to Archive 对话框，以及 File Manager 拖拽新建归档；所有可选目标格式使用同一命名逻辑。
+- 用户手动在对话框中指定已存在的归档名时，仍按 Update mode 的显式更新流程处理。
+
+相关实现：
+
+- 唯一名称检查：`CPP/7zip/UI/Common/ArchiveName.cpp/.h`
+- Explorer 右键名称：`CPP/7zip/UI/Explorer/ContextMenu.cpp`
+- 对话框名称：`CPP/7zip/UI/GUI/CompressDialog.cpp`
+- 单 TAR 对话框保留名：`CPP/7zip/UI/GUI/UpdateGUI.cpp`
+- 7zG 构建对象：`CPP/7zip/UI/GUI/makefile`

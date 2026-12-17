@@ -974,14 +974,26 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
       arcName_Show += "_";
     }
 
-    UString arcName_7z = arcName;
-    arcName_7z += ".7z";
-    UString arcName_7z_Show = arcName_Show;
-    arcName_7z_Show += ".7z";
-    UString arcName_zip = arcName;
-    arcName_zip += ".zip";
-    UString arcName_zip_Show = arcName_Show;
-    arcName_zip_Show += ".zip";
+    UString arcFolder;
+    if (_dropMode)
+      arcFolder = _dropPath;
+    else
+      arcFolder = fs2us(folderPrefix);
+
+    UString arcName_7z = GetUniqueArchiveName(arcFolder, arcName, UString("7z"));
+    UString arcName_7z_Show = arcName_7z;
+    if (needReduce)
+    {
+      arcName_7z_Show = arcName_Show;
+      arcName_7z_Show += ".7z";
+    }
+    UString arcName_zip = GetUniqueArchiveName(arcFolder, arcName, UString("zip"));
+    UString arcName_zip_Show = arcName_zip;
+    if (needReduce)
+    {
+      arcName_zip_Show = arcName_Show;
+      arcName_zip_Show += ".zip";
+    }
 
 
     // Compress
@@ -1041,15 +1053,18 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
       if ((contextMenuFlags & format.Flag) == 0)
         continue;
 
-      UString arcName_format = arcName;
-      arcName_format.Add_Dot();
-      arcName_format += format.Extension;
+      UString arcName_format = GetUniqueArchiveName(
+          arcFolder, arcName, UString(format.Extension));
       if (arcName_format.IsEqualTo_NoCase(fs2us(fi0.Name)))
         continue;
 
-      UString arcName_format_Show = arcName_Show;
-      arcName_format_Show.Add_Dot();
-      arcName_format_Show += format.Extension;
+      UString arcName_format_Show = arcName_format;
+      if (needReduce)
+      {
+        arcName_format_Show = arcName_Show;
+        arcName_format_Show.Add_Dot();
+        arcName_format_Show += format.Extension;
+      }
 
       CCommandMapItem cmi;
       UString s;
@@ -1456,6 +1471,18 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
             cmdID == kCompress ||
             cmdID == kCompressEmail;
         const bool addExtension = showDialog;
+
+        if (!email && !showDialog && !cmi.ArcExtension.IsEmpty())
+        {
+          UString unusedBaseName;
+          const UString baseName = CreateArchiveName(
+              _fileNames,
+              false, // isHash
+              NULL, // fi0
+              unusedBaseName);
+          arcName = GetUniqueArchiveName(cmi.Folder, baseName, cmi.ArcExtension);
+        }
+
         CompressFiles(cmi.Folder,
             arcName, cmi.ArcType,
             addExtension,

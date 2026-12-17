@@ -442,6 +442,11 @@ static HRESULT ShowDialog(
     di.Password = callback->Password;
     
   di.KeepName = !oneFile;
+  // Preserve a single TAR file's .tar extension when the dialog appends the format extension.
+  if (oneFile &&
+      dialog.OriginalFileName.Len() > 4 &&
+      StringsAreEqualNoCase_Ascii(dialog.OriginalFileName.RightPtr(4), ".tar"))
+    di.KeepName = true;
 
   NUpdateArchive::CActionSet &actionSet = options.Commands.Front().ActionSet;
  

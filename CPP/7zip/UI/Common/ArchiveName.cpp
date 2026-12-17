@@ -28,6 +28,53 @@ static const char * const g_HashExts =
   "sha256"
   "\0";
 
+static bool ArchiveFileNameExists(const UString &dirPrefix, const UString &name)
+{
+  FString fullPath;
+  if (dirPrefix.IsEmpty())
+  {
+    if (!NName::GetFullPath(us2fs(name), fullPath))
+      return false;
+  }
+  else if (!NName::GetFullPath(us2fs(dirPrefix), us2fs(name), fullPath))
+    return false;
+  return NFind::DoesFileOrDirExist(fullPath);
+}
+
+UString GetUniqueArchiveName(
+    const UString &dirPrefix,
+    const UString &baseName,
+    const UString &extension)
+{
+  UString stem = baseName;
+  UString tarSuffix;
+  // Keep numbering before a preserved .tar suffix:
+  // update_projects.tar + .7z -> update_projects_2.tar.7z
+  if (stem.Len() > 4 && StringsAreEqualNoCase_Ascii(stem.RightPtr(4), ".tar"))
+  {
+    tarSuffix = stem.RightPtr(4);
+    stem.DeleteFrom(stem.Len() - 4);
+  }
+
+  for (UInt32 index = 1;; index++)
+  {
+    UString name = stem;
+    if (index > 1)
+    {
+      name.Add_Char('_');
+      name.Add_UInt32(index);
+    }
+    name += tarSuffix;
+    if (!extension.IsEmpty())
+    {
+      name.Add_Dot();
+      name += extension;
+    }
+    if (!ArchiveFileNameExists(dirPrefix, name))
+      return name;
+  }
+}
+
 
 UString CreateArchiveName(
     const UStringVector &paths,
@@ -36,7 +83,7 @@ UString CreateArchiveName(
     UString &baseName)
 {
   bool keepName = isHash;
-  /*
+  // Recompressing a single TAR file keeps its .tar extension in the archive name.
   if (paths.Size() == 1)
   {
     const UString &name = paths[0];
@@ -44,7 +91,6 @@ UString CreateArchiveName(
       if (CompareFileNames(name.RightPtr(4), L".tar") == 0)
         keepName = true;
   }
-  */
 
   UString name ("Archive");
   NFind::CFileInfo fi3;

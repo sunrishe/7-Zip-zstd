@@ -13,4 +13,9 @@ UString CreateArchiveName(
     const NWindows::NFile::NFind::CFileInfo *fi,
     UString &baseName);
 
+UString GetUniqueArchiveName(
+    const UString &dirPrefix,
+    const UString &baseName,
+    const UString &extension);
+
 #endif

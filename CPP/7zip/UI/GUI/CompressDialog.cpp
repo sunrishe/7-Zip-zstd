@@ -22,6 +22,7 @@
 
 #include "../Explorer/MyMessages.h"
 
+#include "../Common/ArchiveName.h"
 #include "../Common/ZipRegistry.h"
 
 #include "CompressDialog.h"
@@ -1589,24 +1590,28 @@ void CCompressDialog::SetArchiveName(const UString &name)
     }
   }
 
+  UString extension;
   if (IsSFX())
-    fileName += kExeExt;
+    extension = L"exe";
   else
   {
-    fileName.Add_Dot();
-    UString ext = ai.GetMainExt();
+    extension = ai.GetMainExt();
     if (ai.Flags_HashHandler())
     {
       UString estimatedName;
       GetMethodSpec(estimatedName);
       if (!estimatedName.IsEmpty())
       {
-        ext = estimatedName;
-        ext.MakeLower_Ascii();
+        extension = estimatedName;
+        extension.MakeLower_Ascii();
       }
     }
-    fileName += ext;
   }
+
+  UString dirPrefix = DirPrefix;
+  if (dirPrefix.IsEmpty())
+    dirPrefix = StartDirPrefix;
+  fileName = GetUniqueArchiveName(dirPrefix, fileName, extension);
   m_ArchivePath.SetText(fileName);
 }
 
