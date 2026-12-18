@@ -23,6 +23,7 @@
 #include "RegistryUtils.h"
 #include "SettingsPage.h"
 #include "SettingsPageRes.h"
+#include "resource.h"
 
 #ifdef ZIP7_DARKMODE
 #include "../../../../DarkMode/lib/include/Darkmodelib.h"
