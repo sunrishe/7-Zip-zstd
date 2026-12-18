@@ -160,6 +160,21 @@ test auto-tar--single-file-and-explicit-tar \
     error "explicit tar target did not wrap one file"
   }
 
+  set longExplicit [file join $cases explicit-long.tar.zst]
+  auto_tar_add $src $longExplicit payload.txt
+  if {![file exists $longExplicit] || [file exists [file join $cases explicit-long.tar.tzst]]} {
+    error "explicit long tar target was renamed"
+  }
+  if {[auto_tar_type $longExplicit] ne "zstd"} {
+    error "unexpected archive type for explicit long tar target"
+  }
+  set longExplicitOut [file join $out explicit-long]
+  file mkdir $longExplicitOut
+  7z x -azsmart -y $longExplicit "-o$longExplicitOut"
+  if {[auto_tar_files $longExplicitOut] ne {payload.txt}} {
+    error "explicit long tar target did not wrap one file"
+  }
+
   auto_tar_write [file join $src tar-a.txt] "ta"
   auto_tar_write [file join $src tar-b.txt] "tb"
   auto_tar_add $src [file join $src input.tar] -ttar tar-a.txt tar-b.txt
@@ -171,6 +186,58 @@ test auto-tar--single-file-and-explicit-tar \
   set expected [list [file join wrapped tar-a.txt] [file join wrapped tar-b.txt]]
   if {[auto_tar_files $wrappedOut] ne $expected} {
     error "single TAR input was wrapped twice"
+  }
+  set _ OK
+} -result OK
+
+test auto-tar--cli-wildcards-and-extensionless-targets \
+    {CLI wildcard matches and selected single-stream formats determine the final target name} -body {
+  variable auto_tar_tmpdir
+  set src [file join $auto_tar_tmpdir cli-edge-src]
+  set out [file join $auto_tar_tmpdir cli-edge-out]
+  file mkdir $out
+  auto_tar_write [file join $src only.txt] "only"
+
+  set wildcardSingle [file join $auto_tar_tmpdir cli-wildcard-one.zst]
+  auto_tar_add $src $wildcardSingle {*.txt}
+  if {![file exists $wildcardSingle]
+      || [file exists [file join $auto_tar_tmpdir cli-wildcard-one.tzst]]} {
+    error "single wildcard match did not stay a raw archive"
+  }
+
+  auto_tar_write [file join $src second.txt] "second"
+  set wildcardMany [file join $auto_tar_tmpdir cli-wildcard-many.zst]
+  auto_tar_add $src $wildcardMany {*.txt}
+  set wildcardManyTar [file join $auto_tar_tmpdir cli-wildcard-many.tzst]
+  if {[file exists $wildcardMany] || ![file exists $wildcardManyTar]} {
+    error "multiple wildcard matches did not create the short TAR alias"
+  }
+  if {[auto_tar_type $wildcardManyTar] ne "zstd"} {
+    error "unexpected type for wildcard auto-TAR archive"
+  }
+  set wildcardOut [file join $out wildcard]
+  file mkdir $wildcardOut
+  7z x -azsmart -y $wildcardManyTar "-o$wildcardOut"
+  set wildcardFiles [auto_tar_files $wildcardOut]
+  set expected [list [file join cli-wildcard-many only.txt] \
+      [file join cli-wildcard-many second.txt]]
+  if {$wildcardFiles ne $expected} {
+    error "wildcard auto-TAR smart extract layout mismatch: $wildcardFiles"
+  }
+
+  set singleBase [file join $auto_tar_tmpdir cli-noext-single]
+  auto_tar_add $src $singleBase -tzstd only.txt
+  if {![file exists "$singleBase.zst"] || [file exists "$singleBase.tzst"]} {
+    error "extensionless single-file target with -tzstd did not become .zst"
+  }
+
+  set multiBase [file join $auto_tar_tmpdir cli-noext-multi]
+  auto_tar_add $src $multiBase -tzstd only.txt second.txt
+  if {[file exists "$multiBase.zst"] || ![file exists "$multiBase.tzst"]} {
+    error "extensionless multi-file target with -tzstd did not become .tzst"
+  }
+  if {[auto_tar_type "$multiBase.tzst"] ne "zstd"} {
+    error "unexpected type for extensionless auto-TAR archive"
   }
   set _ OK
 } -result OK

@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $patchScript = Join-Path $repoRoot ".github\workflows\patch-smart-extract-lang.ps1"
+$fragmentDir = Join-Path $repoRoot ".github\workflows\smart-extract-lang"
 $tempName = "7z-smart-lang-" + [guid]::NewGuid().ToString("N")
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) $tempName
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -9,13 +10,16 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Write-LangFixture {
   param(
     [string] $Dir,
-    [bool] $WithInsertionPoint
+    [string[]] $OmitAnchors = @()
   )
 
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null
   $text = "100`nExisting item`n"
-  if ($WithInsertionPoint) {
+  if ($OmitAnchors -notcontains "2400") {
     $text += "2400`n2400 item`n"
+  }
+  if ($OmitAnchors -notcontains "2900") {
+    $text += "2900`n2900 item`n"
   }
 
   foreach ($name in @("zh-cn.txt", "zh-tw.txt")) {
@@ -30,22 +34,50 @@ function Assert-LangPatch {
   foreach ($name in @("zh-cn.txt", "zh-tw.txt")) {
     $path = Join-Path $Dir $name
     $text = [System.IO.File]::ReadAllText($path, $utf8)
-    $expectedIds = @(2331..2336) + @(2338..2341)
+    $expectedIds = @(2331..2336) + @(2338..2341) + @(2509..2513)
     foreach ($id in $expectedIds) {
       $count = [regex]::Matches($text, "(?m)^$id\s*$").Count
       if ($count -ne 1) {
         throw "$name must contain id $id exactly once, got $count"
       }
     }
-    if ([regex]::Matches($text, "(?m)^2400\s*$").Count -ne 1) {
-      throw "$name must preserve insertion point 2400 exactly once"
+    foreach ($anchor in @("2400", "2900")) {
+      if ([regex]::Matches($text, "(?m)^$anchor\s*$").Count -ne 1) {
+        throw "$name must preserve insertion point $anchor exactly once"
+      }
+    }
+
+    $map = @{}
+    $id = -1024
+    foreach ($line in ($text -split "\r?\n")) {
+      if ($line -match '^\d+$') {
+        $nextId = [int]$line
+        if ($nextId -lt $id) {
+          throw "$name language IDs are not ascending: $nextId after $id"
+        }
+        $id = $nextId
+        continue
+      }
+      $map[$id] = $line
+      $id++
+    }
+    foreach ($id in $expectedIds) {
+      if ([string]::IsNullOrWhiteSpace($map[$id])) {
+        throw "$name must map id $id to a non-empty translation"
+      }
     }
   }
 }
 
 try {
+  $fragmentNames = @(Get-ChildItem -LiteralPath $fragmentDir -File |
+      Sort-Object Name | ForEach-Object { $_.Name })
+  if (($fragmentNames -join ",") -ne "zh-cn.txt,zh-tw.txt") {
+    throw "Expected one language fragment per language file, got: $($fragmentNames -join ', ')"
+  }
+
   $langDir = Join-Path $tempRoot "lang"
-  Write-LangFixture -Dir $langDir -WithInsertionPoint $true
+  Write-LangFixture -Dir $langDir
 
   & $patchScript -LangDir $langDir
   Assert-LangPatch -Dir $langDir
@@ -64,19 +96,21 @@ try {
   }
   Assert-LangPatch -Dir $langDir
 
-  $invalidDir = Join-Path $tempRoot "invalid"
-  Write-LangFixture -Dir $invalidDir -WithInsertionPoint $false
-  $failed = $false
-  try {
-    & $patchScript -LangDir $invalidDir
-  } catch {
-    $failed = $true
-  }
-  if (-not $failed) {
-    throw "Language patch must fail when insertion point 2400 is missing."
+  foreach ($anchor in @("2400", "2900")) {
+    $invalidDir = Join-Path $tempRoot "invalid-$anchor"
+    Write-LangFixture -Dir $invalidDir -OmitAnchors @($anchor)
+    $failed = $false
+    try {
+      & $patchScript -LangDir $invalidDir
+    } catch {
+      $failed = $true
+    }
+    if (-not $failed) {
+      throw "Language patch must fail when insertion point $anchor is missing."
+    }
   }
 
-  Write-Output "Smart extract language patch tests passed."
+  Write-Output "Language patch tests passed."
 }
 finally {
   if (Test-Path -LiteralPath $tempRoot) {

@@ -151,6 +151,34 @@ test smart-extract--layout {smart extraction selects the expected root layout} -
   set ret "OK"
 } -result "OK"
 
+test smart-extract--nested-container-formats \
+    {a single root tar expands from 7z, zip and wim containers} -body {
+  variable tmpdir
+  set caseDir [file join $tmpdir nested-containers]
+  set src [file join $caseDir src]
+  set out [file join $caseDir out]
+  file mkdir $src
+  file mkdir $out
+  smart_test_write [file join $src ta.txt] "ta"
+  smart_test_write [file join $src tb.txt] "tb"
+  set tarPath [file join $src inner.tar]
+  smart_test_add $src $tarPath tar {ta.txt tb.txt}
+
+  foreach type {7z zip wim} {
+    set archive [file join $caseDir "nested.$type"]
+    smart_test_add $src $archive $type inner.tar
+    set caseOut [file join $out $type]
+    file mkdir $caseOut
+    smart_test_run $archive $caseOut
+    set files [smart_test_files $caseOut]
+    set expected [list [file join inner ta.txt] [file join inner tb.txt]]
+    if {$files ne $expected} {
+      error "nested tar layout mismatch for $type: $files"
+    }
+  }
+  set ret "OK"
+} -result "OK"
+
 proc cleanupTests {} {
   variable tmpdir
   if {[info exists tmpdir] && [file exists $tmpdir]} {

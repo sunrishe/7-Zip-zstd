@@ -15,6 +15,7 @@
 | `SR v1.6.0` | 功能 | 统一右键菜单、对话框、SFX、Hash、File Manager 和 Far 的归档命名规则 |
 | `SR v1.7.0` | 功能 | “添加到压缩包”支持文件列表、添加、删除和拖放 |
 | `SR v1.8.0` | 功能 | 单流格式对多个条目或目录自动创建 TAR 后压缩 |
+| `SR v1.8.1` | 修复 | 补齐 File Manager“选项 → 设置”页的 5 条英文设置文案的简体、繁体中文翻译 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -248,7 +249,7 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 
 ### 入口与命名
 
-- 命令行：多文件或目录输入时自动把原目标扩展名换成短 TAR 别名，例如 `7z a out.zst a.txt b.txt` 和 `7z a out.zst dirA` 都创建 `out.tzst`；单个普通文件仍创建 `out.zst`。没有已知普通扩展名的目标会追加 TAR 别名。自动改名后的目标已经存在时不会覆盖。
+- 命令行：多文件或目录输入时自动把原目标扩展名换成短 TAR 别名，例如 `7z a out.zst a.txt b.txt` 和 `7z a out.zst dirA` 都创建 `out.tzst`；单个普通文件仍创建 `out.zst`。通配符按最终匹配条目数决定是否套 TAR。显式指定单流格式（如 `-tzstd`）时，没有已知扩展名的目标在只有一个普通文件时追加 `.zst`，多条目或目录时追加短 TAR 别名。自动改名后的目标已经存在时不会覆盖。
 - “添加到压缩包”对话框始终显示所有可创建的格式，不再因为初始选择多个条目就隐藏单流格式。文件列表为单个普通文件时选原始扩展名，增加文件、拖入目录或删除回单个文件时，自动更新目标扩展名和避让编号。
 - Explorer 右键直接格式菜单在单个普通文件时显示原扩展名（如 `Add to .zst`），选择多个文件或目录时显示短 TAR 扩展名（如 `Add to .tzst`）。`CompressFormats.h` 的格式描述表统一维护两种扩展名。
 - `.tbr` 的 TAR 内层映射与 `.tgz`、`.tzst` 等一致，智能解压可以展开自动生成的 `.tbr`。
@@ -299,6 +300,14 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - 右键菜单参数转发：`CPP/7zip/UI/Common/CompressCall.cpp`
 - GZip 默认等级：`CPP/7zip/Archive/GzHandler.cpp`
 - codec 默认等级：`CPP/7zip/Compress/ZstdEncoder.h`、`BrotliEncoder.h`、`Lz4Encoder.h`、`Lz5Encoder.h`、`LizardEncoder.h`
+- 命令行默认等级回归：`tests/default-levels.test`
+
+## File Manager 设置页本地化
+
+- “选项 → 设置”页原先缺少 `2509`–`2513` 的中文翻译，界面显示 `Want ArcHistory`、`Want PathHistory`、`Want CopyHistory`、`Want FolderHistory`、`Use Lowercase Hashes`。
+- 简体与繁体中文各只有一个片段文件（`zh-cn.txt`、`zh-tw.txt`）。语言补丁脚本读取全部条目并按资源 ID 排序，覆盖已有译文，再把新增条目插到官方语言文件中保持 ID 递增的对应位置；不再按界面另拆片段文件。源码、`.rc` 和安装包生成逻辑不写死中文。
+- Hash/CRC 菜单标题及其技术缩写保持原样。
+- 回归测试：`tests/test-smart-extract-lang.ps1`。
 
 ## 上游同步与版本
 

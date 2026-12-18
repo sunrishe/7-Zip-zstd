@@ -1,0 +1,82 @@
+# default-levels.test --
+#
+# Regression tests for default compression levels of raw single-stream formats.
+
+if {[namespace which -command "::7z"] eq ""} {
+  source [file join [file dirname [info script]] 7z.tcl]
+}
+
+set default_levels_tmpdir [file join [temporaryDirectory] \
+    7z-default-levels-[format %x-%lx [pid] [clock microseconds]]]
+file mkdir $default_levels_tmpdir
+
+proc default_levels_write {path data} {
+  file mkdir [file dirname $path]
+  set f [open $path wb]
+  try {
+    puts -nonewline $f $data
+  } finally {
+    close $f
+  }
+}
+
+proc default_levels_read {path} {
+  set f [open $path rb]
+  try {
+    return [read $f]
+  } finally {
+    close $f
+  }
+}
+
+test default-levels--raw-codecs \
+    {default raw compression levels match the documented explicit Normal levels} -body {
+  variable default_levels_tmpdir
+  set src [file join $default_levels_tmpdir src]
+  set payload {}
+  for {set i 0} {$i < 4000} {incr i} {
+    append payload "The quick brown fox jumps over the lazy dog. [expr {$i % 97}]\n"
+  }
+  default_levels_write [file join $src payload.txt] $payload
+
+  set oldDir [pwd]
+  try {
+    cd $src
+    foreach {type level ext} {
+      zstd 11 zst
+      brotli 6 br
+      lz4 6 lz4
+      lz5 7 lz5
+      lizard 15 liz
+      gzip 7 gz
+    } {
+      set archiveDefault [file join $default_levels_tmpdir "default-$type.$ext"]
+      set archiveExplicit [file join $default_levels_tmpdir "explicit-$type.$ext"]
+      set archiveLow [file join $default_levels_tmpdir "low-$type.$ext"]
+      7z a -t$type $archiveDefault payload.txt
+      7z a -t$type -mx=$level $archiveExplicit payload.txt
+      7z a -t$type -mx=1 $archiveLow payload.txt
+
+      set defaultData [default_levels_read $archiveDefault]
+      if {$defaultData ne [default_levels_read $archiveExplicit]} {
+        error "default level for $type does not match explicit -mx=$level"
+      }
+      if {$defaultData eq [default_levels_read $archiveLow]} {
+        error "explicit -mx=1 did not differ from the default for $type"
+      }
+    }
+  } finally {
+    cd $oldDir
+  }
+  set _ OK
+} -result OK
+
+proc default_levels_cleanupTests {} {
+  variable default_levels_tmpdir
+  if {[info exists default_levels_tmpdir] && [file exists $default_levels_tmpdir]} {
+    file delete -force $default_levels_tmpdir
+  }
+  ::tcltest::cleanupTests
+}
+
+default_levels_cleanupTests
