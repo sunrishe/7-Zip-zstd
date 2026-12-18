@@ -46,7 +46,10 @@ static const UInt32 kLangIDs[] =
   IDX_SETTINGS_WANT_COPY_HISTORY,
   IDX_SETTINGS_WANT_FOLDER_HISTORY,
   IDX_SETTINGS_LOWERCASE_HASHES,
-  IDT_MEM_USAGE_EXTRACT
+  IDT_MEM_USAGE_EXTRACT,
+#ifdef ZIP7_DARKMODE
+  IDT_COLOR_MODE
+#endif
   // , IDT_COMPRESS_MEMORY
 };
 #endif
@@ -271,16 +274,23 @@ bool CSettingsPage::OnInit()
     if (isININotUsed)
     {
       _curClrMode = Read_ClrMode();
-      const wchar_t* modes[] = { L"classic", L"dark", L"system" };
-      for (const auto& mode : modes)
+      const UInt32 modeIds[] = {
+        IDS_COLOR_MODE_CLASSIC,
+        IDS_COLOR_MODE_DARK,
+        IDS_COLOR_MODE_SYSTEM
+      };
+      for (const UInt32 modeId : modeIds)
       {
+        const UString mode = LangString(modeId);
         _clrModeCombo.AddString(mode);
       }
       _clrModeCombo.SetCurSel(_curClrMode);
     }
     else
     {
-      const wchar_t* mode = dmlib::isAtLeastWindows10() ? L"INI used" : L"Old OS";
+      const UInt32 modeId = dmlib::isAtLeastWindows10() ?
+          IDS_COLOR_MODE_INI_USED : IDS_COLOR_MODE_OLD_OS;
+      const UString mode = LangString(modeId);
       _clrModeCombo.AddString(mode);
       _clrModeCombo.SetCurSel(0);
     }

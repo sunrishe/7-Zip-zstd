@@ -212,6 +212,12 @@ BEGIN
   // IDS_SELECT_FILES         "You must select one or more files"
   IDS_TOO_MANY_ITEMS       "Too many items"
 
+  IDS_COLOR_MODE_CLASSIC   "Classic"
+  IDS_COLOR_MODE_DARK      "Dark"
+  IDS_COLOR_MODE_SYSTEM    "System"
+  IDS_COLOR_MODE_INI_USED  "INI used"
+  IDS_COLOR_MODE_OLD_OS    "Old OS"
+
   IDS_COPY      "Copy"
   IDS_MOVE      "Move"
   IDS_COPY_TO   "Copy to:"

@@ -34,7 +34,7 @@ function Assert-LangPatch {
   foreach ($name in @("en.ttt", "zh-cn.txt", "zh-tw.txt")) {
     $path = Join-Path $Dir $name
     $text = [System.IO.File]::ReadAllText($path, $utf8)
-    $expectedIds = @(2331..2336) + @(2338..2341) + @(2509..2513)
+    $expectedIds = @(2331..2336) + @(2338..2341) + @(2509..2518) + @(3104)
     foreach ($id in $expectedIds) {
       $count = [regex]::Matches($text, "(?m)^$id\s*$").Count
       if ($count -ne 1) {

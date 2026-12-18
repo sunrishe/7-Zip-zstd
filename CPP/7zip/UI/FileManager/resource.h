@@ -143,6 +143,12 @@
 #define IDS_SELECT_FILES                3015
 #define IDS_TOO_MANY_ITEMS              3016
 
+#define IDS_COLOR_MODE_CLASSIC          2514
+#define IDS_COLOR_MODE_DARK             2515
+#define IDS_COLOR_MODE_SYSTEM           2516
+#define IDS_COLOR_MODE_INI_USED         2517
+#define IDS_COLOR_MODE_OLD_OS           2518
+
 #define IDS_COPY                        6000
 #define IDS_MOVE                        6001
 #define IDS_COPY_TO                     6002
