@@ -38,6 +38,7 @@ typedef enum {
 #include "../../DllSecur.h"
 
 #include "7zipInstallRestart.h"
+#include "7zipInstallLang.h"
 #include "resource.h"
 
 #if (defined(__GNUC__) && (__GNUC__ >= 8)) || defined(__clang__)
@@ -160,19 +161,60 @@ static void CatAscii(WCHAR *dest, const char *s)
   CpyAscii(dest, s);
 }
 
-static void PrintErrorMessage(const char *s1, const WCHAR *s2)
+static LPCWSTR GetSetupTitle(void)
+{
+  static WCHAR title[512];
+  LPCWSTR format = InstallerLang_Get(kInstallerLang_SetupTitleFormat);
+  if (format)
+    wsprintfW(title, format, k_7zip_with_Ver);
+  else
+    wcscpy(title, k_7zip_Setup);
+  return title;
+}
+
+static LPCWSTR GetInstalledStatus(void)
+{
+  LPCWSTR status = InstallerLang_Format(kInstallerLang_InstalledFormat,
+      k_7zip_with_Ver);
+  return status ? status : k_7zip_with_Ver L" is installed";
+}
+
+static void SetLocalizedDlgText(HWND hwnd, int controlId, UINT langId)
+{
+  LPCWSTR text = InstallerLang_Get(langId);
+  if (text)
+    SetDlgItemTextW(hwnd, controlId, text);
+}
+
+static void CatLocalizedOrAscii(WCHAR *message, UINT langId,
+    const char *fallback)
+{
+  LPCWSTR text = InstallerLang_Get(langId);
+  if (text)
+    wcscat(message, text);
+  else
+    CatAscii(message, fallback);
+}
+
+static void PrintErrorMessage(const WCHAR *s1, const WCHAR *s2)
 {
   WCHAR m[MAX_PATH + 512];
   m[0] = 0;
-  CatAscii(m, "ERROR:");
+  {
+    LPCWSTR prefix = InstallerLang_Get(kInstallerLang_ErrorPrefix);
+    if (prefix)
+      wcscat(m, prefix);
+    else
+      CpyAscii(m, "ERROR:");
+  }
   if (s1)
   {
-    CatAscii(m, "\n");
-    CatAscii(m, s1);
+    wcscat(m, L"\n");
+    wcscat(m, s1);
   }
   if (s2)
   {
-    CatAscii(m, "\n");
+    wcscat(m, L"\n");
     wcscat(m, s2);
   }
   MessageBoxW(g_HWND, m, k_7zip_with_Ver_str, MB_ICONERROR | MB_OK);
@@ -563,9 +605,13 @@ static void OnClose(void)
 {
   if (g_Install_was_Pressed && !g_Finished)
   {
+    LPCWSTR cancelMessage = InstallerLang_Format(
+        kInstallerLang_CancelQuestionFormat, k_7zip_with_Ver);
+    if (!cancelMessage)
+      cancelMessage = L"Do you want to cancel " k_7zip_with_Ver L" installation?";
     if (MessageBoxW(g_HWND,
-        L"Do you want to cancel " k_7zip_with_Ver L" installation?",
-        k_7zip_with_Ver,
+        cancelMessage,
+        GetSetupTitle(),
         MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) != IDYES)
       return;
   }
@@ -591,7 +637,11 @@ CALLBACK MyDlgProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
       g_InfoLine_HWND = GetDlgItem(hwnd, IDT_CUR_FILE);
       g_Progress_HWND = GetDlgItem(hwnd, IDC_PROGRESS);
 
-      SetWindowTextW(hwnd, k_7zip_Setup);
+      SetWindowTextW(hwnd, GetSetupTitle());
+      SetLocalizedDlgText(hwnd, IDT_EXTRACT_EXTRACT_TO,
+          kInstallerLang_DestinationFolder);
+      SetLocalizedDlgText(hwnd, IDOK, kInstallerLang_InstallButton);
+      SetLocalizedDlgText(hwnd, IDCANCEL, kInstallerLang_CancelButton);
       SetDlgItemTextW(hwnd, IDE_EXTRACT_PATH, path);
 
       ShowWindow(g_Progress_HWND, SW_HIDE);
@@ -636,7 +686,10 @@ CALLBACK MyDlgProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
           WCHAR s[MAX_PATH];
           WCHAR s2[MAX_PATH];
           GetDlgItemTextW(hwnd, IDE_EXTRACT_PATH, s, MAX_PATH);
-          if (MyBrowseForFolder(hwnd, L"Select the folder for installation:" ,
+          LPCWSTR browseTitle = InstallerLang_Get(kInstallerLang_BrowseTitle);
+          if (!browseTitle)
+            browseTitle = L"Select the folder for installation:";
+          if (MyBrowseForFolder(hwnd, browseTitle,
               0
               | BIF_NEWDIALOGSTYLE // 5.0 of ?.dll ?
               | BIF_RETURNONLYFSDIRS
@@ -1029,6 +1082,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
   #endif
 
   CrcGenerateTable();
+  InstallerLang_Init(hInstance);
 
   {
     const WCHAR *s = GetCommandLineW();
@@ -1079,7 +1133,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     if (cmdError[0] != 0)
     {
       if (!g_SilentMode)
-        PrintErrorMessage("Unsupported command:", cmdError);
+        PrintErrorMessage(InstallerLang_Get(kInstallerLang_UnsupportedCommand),
+            cmdError);
       return 1;
     }
   }
@@ -1097,13 +1152,25 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     if (!isWow64)
     {
       if (!g_SilentMode)
-        PrintErrorMessage("This installation requires Windows "
-          #ifdef MY_CPU_X86_OR_AMD64
-            "x64"
-          #else
-            "64-bit"
-          #endif
-            , NULL);
+      {
+        LPCWSTR requiresMessage = InstallerLang_Format(
+            kInstallerLang_RequiresWindowsFormat,
+            #ifdef MY_CPU_X86_OR_AMD64
+              L"x64"
+            #else
+              L"64-bit"
+            #endif
+            );
+        if (!requiresMessage)
+          requiresMessage = L"This installation requires Windows "
+            #ifdef MY_CPU_X86_OR_AMD64
+              L"x64"
+            #else
+              L"64-bit"
+            #endif
+            L".";
+        PrintErrorMessage(requiresMessage, NULL);
+      }
       return 1;
     }
   }
@@ -1199,7 +1266,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
           if (!g_HWND)
             break;
           {
-            SetDlgItemTextW(g_HWND, IDOK, L"Close");
+            LPCWSTR closeText = InstallerLang_Get(kInstallerLang_CloseButton);
+            SetDlgItemTextW(g_HWND, IDOK, closeText ? closeText : L"Close");
             EnableWindow(GetDlgItem(g_HWND, IDOK), TRUE);
             EnableWindow(GetDlgItem(g_HWND, IDCANCEL), FALSE);
             SendMessage(g_HWND, WM_NEXTDLGCTL, (WPARAM)(void *)GetDlgItem(g_HWND, IDOK), TRUE);
@@ -1329,7 +1397,7 @@ static int Install(void)
   
   SRes res = SZ_OK;
   WRes winRes = 0;
-  const char *errorMessage = NULL;
+  UINT errorId = 0;
   
   ISzAlloc allocImp;
   ISzAlloc allocTempImp;
@@ -1358,7 +1426,7 @@ static int Install(void)
   {
     UInt64 pos = 0;
     if (!FindSignature(&archiveStream.file, &pos))
-      errorMessage = "Can't find 7z archive";
+      errorId = kInstallerLang_ArchiveNotFound;
     else
       winRes = File_Seek(&archiveStream.file, (Int64 *)&pos, SZ_SEEK_SET);
   }
@@ -1366,7 +1434,7 @@ static int Install(void)
   if (winRes != 0)
     res = SZ_ERROR_FAIL;
 
-  if (errorMessage)
+  if (errorId)
     res = SZ_ERROR_FAIL;
 
 if (res == SZ_OK)
@@ -1399,7 +1467,7 @@ if (res == SZ_OK)
     path[endPos] = 0;
     if (path[0] == 0)
     {
-      PrintErrorMessage("Incorrect path", NULL);
+      PrintErrorMessage(InstallerLang_Get(kInstallerLang_IncorrectPath), NULL);
       return 1;
     }
   }
@@ -1415,13 +1483,15 @@ if (res == SZ_OK)
     {
       WCHAR message[MAX_PATH * 4 + 300];
       message[0] = 0;
-      CpyAscii(message, "7-Zip is already installed in:\n");
+      CatLocalizedOrAscii(message, kInstallerLang_AlreadyInstalledPrefix,
+          "7-Zip is already installed in:\n");
       wcscat(message, g_PreviousInstallPath);
-      CpyAscii(message, "\n\nInstall the new version in:\n");
+      CatLocalizedOrAscii(message, kInstallerLang_NewVersionLocationPrefix,
+          "\n\nInstall the new version in:\n");
       wcscat(message, path);
-      CpyAscii(message,
+      CatLocalizedOrAscii(message, kInstallerLang_MigratePromptSuffix,
           "\n\nAfter a successful installation, Setup will remove files installed by the previous version. Other files will be preserved.\n\nContinue?");
-      if (MessageBoxW(g_HWND, message, k_7zip_Setup,
+      if (MessageBoxW(g_HWND, message, GetSetupTitle(),
           MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1) != IDOK)
       {
         File_Close(&archiveStream.file);
@@ -1609,13 +1679,19 @@ if (res == SZ_OK)
               WCHAR message[MAX_PATH * 3 + 100];
               int mbRes;
 
-              CpyAscii(message, "Can't open file\n");
+              CatLocalizedOrAscii(message, kInstallerLang_OpenFilePrefix,
+                  "Can't open file\n");
               wcscat(message, path);
               CatAscii(message, "\n");
               
               GetErrorMessage(openRes, message + wcslen(message));
 
-              mbRes = MessageBoxW(g_HWND, message, L"Error", MB_ICONERROR | MB_ABORTRETRYIGNORE | MB_DEFBUTTON3);
+              {
+                LPCWSTR errorTitle = InstallerLang_Get(kInstallerLang_ErrorTitle);
+                mbRes = MessageBoxW(g_HWND, message,
+                    errorTitle ? errorTitle : L"Error",
+                    MB_ICONERROR | MB_ABORTRETRYIGNORE | MB_DEFBUTTON3);
+              }
               if (mbRes == IDABORT)
               {
                 res = SZ_ERROR_ABORT;
@@ -1645,7 +1721,7 @@ if (res == SZ_OK)
           winRes = File_Write(&outFile, outBuf + offset, &processedSize);
           if (winRes != 0 || processedSize != outSizeProcessed)
           {
-            errorMessage = "Can't write output file";
+            errorId = kInstallerLang_WriteOutputFailed;
             res = SZ_ERROR_FAIL;
           }
           
@@ -1707,7 +1783,7 @@ if (res == SZ_OK)
       
       SetShellProgramsGroup(g_HWND);
       if (!g_SilentMode && numDeferredFiles == 0)
-        SetWindowTextW(g_InfoLine_HWND, k_7zip_with_Ver L" is installed");
+        SetWindowTextW(g_InfoLine_HWND, GetInstalledStatus());
     }
 
     if (i == db.NumFiles && res == SZ_OK
@@ -1723,7 +1799,11 @@ if (res == SZ_OK)
       DWORD restartManagerRes;
 
       if (!g_SilentMode)
-        SetWindowTextW(g_InfoLine_HWND, L"Updating shell extension...");
+        {
+          LPCWSTR updating = InstallerLang_Get(kInstallerLang_UpdatingShell);
+          SetWindowTextW(g_InfoLine_HWND,
+              updating ? updating : L"Updating shell extension...");
+        }
 
       resources = (const WCHAR **)malloc(
           resourceCapacity * sizeof(resources[0]));
@@ -1735,7 +1815,7 @@ if (res == SZ_OK)
         else
         {
           res = SZ_ERROR_MEM;
-          errorMessage = "Can't allocate memory for file replacement";
+          errorId = kInstallerLang_AllocationFailedForReplace;
         }
       }
 
@@ -1760,7 +1840,7 @@ if (res == SZ_OK)
 
         {
           restartOptions.Owner = g_HWND;
-          restartOptions.Caption = k_7zip_Setup;
+          restartOptions.Caption = GetSetupTitle();
           restartOptions.SilentMode = g_SilentMode ? TRUE : FALSE;
           restartManagerRes = InstallerRestart_ReleaseFiles(
               resources, numResources, &restartOptions);
@@ -1792,8 +1872,7 @@ if (res == SZ_OK)
                 {
                   winRes = GetLastError();
                   res = SZ_ERROR_FAIL;
-                  errorMessage =
-                      "Can't replace files or schedule replacement";
+                  errorId = kInstallerLang_ReplaceOrScheduleFailed;
                 }
                 break;
               }
@@ -1810,8 +1889,7 @@ if (res == SZ_OK)
               {
                 winRes = restartManagerRes;
                 res = SZ_ERROR_FAIL;
-                errorMessage =
-                    "Can't close applications or schedule file replacement";
+                errorId = kInstallerLang_CloseAppsOrScheduleFailed;
               }
             }
           }
@@ -1828,8 +1906,7 @@ if (res == SZ_OK)
         {
           winRes = GetLastError();
           res = SZ_ERROR_FAIL;
-          errorMessage =
-              "Can't remove files from the previous installation";
+          errorId = kInstallerLang_RemovePreviousFailed;
         }
         else if (cleanupResult > 0)
           pendingReboot = True;
@@ -1837,9 +1914,18 @@ if (res == SZ_OK)
       }
       free(resources);
       if (!g_SilentMode && res == SZ_OK)
-        SetWindowTextW(g_InfoLine_HWND, pendingReboot
-            ? L"Restart Windows to complete installation"
-            : k_7zip_with_Ver L" is installed");
+      {
+        if (pendingReboot)
+        {
+          LPCWSTR restartMessage = InstallerLang_Get(
+              kInstallerLang_RestartToComplete);
+          SetWindowTextW(g_InfoLine_HWND,
+              restartMessage ? restartMessage :
+                  L"Restart Windows to complete installation");
+        }
+        else
+          SetWindowTextW(g_InfoLine_HWND, GetInstalledStatus());
+      }
     }
   }
 
@@ -1855,9 +1941,12 @@ if (res == SZ_OK)
   InstallerRestart_End();
 
   if (res == SZ_OK && pendingReboot && !g_SilentMode)
-    MessageBoxW(g_HWND,
-        L"Some files could not be replaced while applications were using them.\n\nRestart Windows to complete the installation. Setup has scheduled the replacement and no reinstall is required.",
-        k_7zip_Setup, MB_OK | MB_ICONINFORMATION);
+  {
+    LPCWSTR notice = InstallerLang_Get(kInstallerLang_PendingRestartNotice);
+    if (!notice)
+      notice = L"Some files could not be replaced while applications were using them.\n\nRestart Windows to complete the installation. Setup has scheduled the replacement and no reinstall is required.";
+    MessageBoxW(g_HWND, notice, GetSetupTitle(), MB_OK | MB_ICONINFORMATION);
+  }
 
   if (winRes != 0)
     res = SZ_ERROR_FAIL;
@@ -1879,18 +1968,20 @@ if (res == SZ_OK)
       if (res == SZ_ERROR_ABORT)
         return 2;
 
-      if (res == SZ_ERROR_UNSUPPORTED)
-        errorMessage = "Decoder doesn't support this archive";
-      else if (res == SZ_ERROR_MEM)
-        errorMessage = "Can't allocate required memory";
-      else if (res == SZ_ERROR_CRC)
-        errorMessage = "CRC error";
-      else if (res == SZ_ERROR_DATA)
-        errorMessage = "Data error";
-      
-      if (!errorMessage)
-        errorMessage = "ERROR";
-      PrintErrorMessage(errorMessage, NULL);
+      if (!errorId)
+      {
+        if (res == SZ_ERROR_UNSUPPORTED)
+          errorId = kInstallerLang_DecoderUnsupported;
+        else if (res == SZ_ERROR_MEM)
+          errorId = kInstallerLang_AllocateMemoryFailed;
+        else if (res == SZ_ERROR_CRC)
+          errorId = kInstallerLang_CrcError;
+        else if (res == SZ_ERROR_DATA)
+          errorId = kInstallerLang_DataError;
+        else
+          errorId = kInstallerLang_UnknownError;
+      }
+      PrintErrorMessage(InstallerLang_Get(errorId), NULL);
     }
   }
   

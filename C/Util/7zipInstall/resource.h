@@ -7,3 +7,7 @@
 #define IDC_PROGRESS            114
 
 #define IDI_ICON 1
+
+#define IDR_INSTALLER_LANG_EN     200
+#define IDR_INSTALLER_LANG_ZH_CN  201
+#define IDR_INSTALLER_LANG_ZH_TW  202

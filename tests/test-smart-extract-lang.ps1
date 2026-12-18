@@ -34,7 +34,11 @@ function Assert-LangPatch {
   foreach ($name in @("en.ttt", "zh-cn.txt", "zh-tw.txt")) {
     $path = Join-Path $Dir $name
     $text = [System.IO.File]::ReadAllText($path, $utf8)
-    $expectedIds = @(2331..2336) + @(2338..2341) + @(2509..2518) + @(3104)
+    $expectedIds = @(104, 1019, 1067, 1068, 1084, 1085, 1086, 1092, 1094,
+        1096, 1097) + @(1099..1104) + @(4047..4049) +
+        @(4058, 4059, 7504, 7715) +
+        @(2331..2336) + @(2338..2341) + @(2509..2518) + @(3104) +
+        @(50000..50036)
     foreach ($id in $expectedIds) {
       $count = [regex]::Matches($text, "(?m)^$id\s*$").Count
       if ($count -ne 1) {
@@ -64,6 +68,12 @@ function Assert-LangPatch {
     foreach ($id in $expectedIds) {
       if ([string]::IsNullOrWhiteSpace($map[$id])) {
         throw "$name must map id $id to a non-empty translation"
+      }
+    }
+    foreach ($id in @(50000, 50006, 50010, 50023)) {
+      $formatCount = [regex]::Matches($map[$id], [regex]::Escape("%s")).Count
+      if ($formatCount -ne 1) {
+        throw "$name must keep exactly one %s placeholder in installer id $id"
       }
     }
   }

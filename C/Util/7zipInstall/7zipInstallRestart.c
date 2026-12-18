@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 #include "7zipInstallRestart.h"
+#include "7zipInstallLang.h"
 #include "../../7zTypes.h"
 
 #if defined(_MSC_VER)
@@ -159,7 +160,11 @@ static void AppendProcessList(const RM_PROCESS_INFO *processes, UINT count,
   {
     const WCHAR *name = processes[i].strAppName;
     if (name[0] == 0)
-      name = L"Unknown application";
+    {
+      name = InstallerLang_Get(kInstallerLang_UnknownApplication);
+      if (!name)
+        name = L"Unknown application";
+    }
     if (wcslen(message) + 6 >= capacity)
       break;
     CpyAscii(message + wcslen(message), "\n  - ");
@@ -305,9 +310,11 @@ DWORD InstallerRestart_ReleaseFiles(
   BoolInt manualOnly = False;
   BoolInt userManualMode = False;
   HWND owner = NULL;
-  LPCWSTR caption = L"Setup";
+  LPCWSTR caption = InstallerLang_Get(kInstallerLang_SetupFallback);
   BOOL silentMode = False;
 
+  if (!caption)
+    caption = L"Setup";
   if (options)
   {
     owner = options->Owner;
@@ -419,8 +426,12 @@ DWORD InstallerRestart_ReleaseFiles(
       message[0] = 0;
       if (onlyExplorer)
       {
-        CpyAscii(message,
-            "Setup will restart Windows Explorer to release the shell extension.\n\nContinue?");
+        LPCWSTR text = InstallerLang_Get(kInstallerLang_RestartExplorerPrompt);
+        if (text)
+          wcscat(message, text);
+        else
+          CpyAscii(message,
+              "Setup will restart Windows Explorer to release the shell extension.\n\nContinue?");
         result = MessageBoxW(owner, message, caption,
             MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
         if (result != IDOK)
@@ -443,11 +454,19 @@ DWORD InstallerRestart_ReleaseFiles(
 
       if (manualOnly || userManualMode)
       {
-        CpyAscii(message,
-            "The following applications are using files that Setup must update:");
+        LPCWSTR text = InstallerLang_Get(kInstallerLang_FilesInUseHeader);
+        if (text)
+          wcscat(message, text);
+        else
+          CpyAscii(message,
+              "The following applications are using files that Setup must update:");
         AppendProcessList(processes, count, message, Z7_ARRAY_SIZE(message));
-        CatAscii(message,
-            "\n\nApplications other than Windows Explorer cannot be restarted automatically.\nClose them manually, then click Retry.\n\nCancel defers file replacement until the next Windows restart.");
+        text = InstallerLang_Get(kInstallerLang_ManualCloseMessage);
+        if (text)
+          wcscat(message, text);
+        else
+          CatAscii(message,
+              "\n\nApplications other than Windows Explorer cannot be restarted automatically.\nClose them manually, then click Retry.\n\nCancel defers file replacement until the next Windows restart.");
         result = MessageBoxW(owner, message, caption,
             MB_RETRYCANCEL | MB_ICONWARNING | MB_DEFBUTTON1);
         free(processes);
@@ -461,11 +480,23 @@ DWORD InstallerRestart_ReleaseFiles(
         continue;
       }
 
-      CpyAscii(message,
-          "The following applications are using files that Setup must update:");
+      {
+        LPCWSTR text = InstallerLang_Get(kInstallerLang_FilesInUseHeader);
+        if (text)
+          wcscat(message, text);
+        else
+          CpyAscii(message,
+              "The following applications are using files that Setup must update:");
+      }
       AppendProcessList(processes, count, message, Z7_ARRAY_SIZE(message));
-      CatAscii(message,
-          "\n\nSetup can close and restart these applications automatically.\nUnsaved data in these applications may be lost.\n\nYes: close and restart automatically\nNo: I will close them manually\nCancel: defer replacement until the next Windows restart");
+      {
+        LPCWSTR text = InstallerLang_Get(kInstallerLang_AutoCloseMessage);
+        if (text)
+          wcscat(message, text);
+        else
+          CatAscii(message,
+              "\n\nSetup can close and restart these applications automatically.\nUnsaved data in these applications may be lost.\n\nYes: close and restart automatically\nNo: I will close them manually\nCancel: defer replacement until the next Windows restart");
+      }
       result = MessageBoxW(owner, message, caption,
           MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON3);
       if (result == IDNO)

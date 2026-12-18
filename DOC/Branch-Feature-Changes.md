@@ -15,7 +15,7 @@
 | `SR v1.6.0` | 功能 | 统一右键菜单、对话框、SFX、Hash、File Manager 和 Far 的归档命名规则 |
 | `SR v1.7.0` | 功能 | “添加到压缩包”支持文件列表、添加、删除和拖放 |
 | `SR v1.8.0` | 功能 | 单流格式对多个条目或目录自动创建 TAR 后压缩 |
-| `SR v1.8.1` | 修复 | 补齐 File Manager“选项 → 设置”页的 5 条英文设置文案的简体、繁体中文翻译 |
+| `SR v1.8.1` | 修复 | 补全 File Manager 设置页、颜色模式及压缩器界面漏译，并为 Windows 安装器增加简体、繁体中文界面 |
 
 ## 功能一：智能解压与单 TAR 流式处理
 
@@ -170,6 +170,7 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 
 - 安装器主流程：`C/Util/7zipInstall/7zipInstall.c`
 - Restart Manager 与占用释放：`C/Util/7zipInstall/7zipInstallRestart.c/.h`
+- 界面语言与资源加载：`C/Util/7zipInstall/7zipInstallLang.c/.h`；安装器把同一组 `en.ttt`、`zh-cn.txt`、`zh-tw.txt` 翻译片段以 `RCDATA` 内嵌，启动时按 Windows 用户界面语言选择简体中文或繁体中文，其余语言回退英文。安装器标题、按钮、升级与文件占用提示、错误和状态文字均走该语言表。
 - 构建集成：`C/Util/7zipInstall/7zipInstall.dsp`、`C/Util/7zipInstall/makefile`
 - 回归检查：`tests/check-installer-imports.ps1`
 - 手工场景：`tests/manual-smoke.md`
@@ -302,10 +303,11 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 - codec 默认等级：`CPP/7zip/Compress/ZstdEncoder.h`、`BrotliEncoder.h`、`Lz4Encoder.h`、`Lz5Encoder.h`、`LizardEncoder.h`
 - 命令行默认等级回归：`tests/default-levels.test`
 
-## File Manager 设置页本地化
+## 界面翻译补全
 
 - “选项 → 设置”页原先缺少 `2509`–`2513` 的中文翻译，界面显示 `Want ArcHistory`、`Want PathHistory`、`Want CopyHistory`、`Want FolderHistory`、`Use Lowercase Hashes`。
-- 英文模板 `en.ttt` 与简繁中文片段（`zh-cn.txt`、`zh-tw.txt`）各只有一个片段文件。语言补丁脚本读取全部条目并按资源 ID 排序，覆盖已有译文，再把新增条目插到官方语言文件中保持 ID 递增的对应位置。新增或调整 Fork 翻译时必须同步更新这三个片段，避免语言设置页把差异显示为 `Extra lines`。源码、`.rc` 和安装包生成逻辑不写死中文。
+- 同一类漏译还包括设置页的 `Color Mode:` 标签（`3104`）及其 `classic` / `dark` / `system` / `INI used` / `Old OS` 选项、提取对话框的“Open target folder”（`104`）、zstd 超快级别与高级最大级别名称、CRC 数据流及名称校验，以及 `PropertyName.rc` 中未进入英文模板的属性名。上述条目已补全，纯技术缩写（`CRC`、`SHA-1`、`SHA-256`、`WSL`）保持原写法并补齐键。
+- 英文模板 `en.ttt` 与简繁中文片段（`zh-cn.txt`、`zh-tw.txt`）各只有一个片段文件。语言补丁脚本读取全部条目并按资源 ID 排序，覆盖已有译文，再把新增条目插到官方语言文件中保持 ID 递增的对应位置。新增或调整 Fork 翻译（包括安装器文案）时必须同步更新这三个片段；主程序用它们修补 `Lang` 文件，安装器编译时把它们嵌入 `RCDATA`。源码、`.rc` 和安装包生成逻辑不写死中文。
 - Hash/CRC 菜单标题及其技术缩写保持原样。
 - 回归测试：`tests/test-smart-extract-lang.ps1`。
 

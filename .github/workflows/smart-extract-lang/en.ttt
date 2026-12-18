@@ -1,3 +1,37 @@
+104
+Open target folder
+1019
+CRC
+1067
+SHA-1
+1068
+SHA-256
+1084
+Is not archive type
+1085
+Physical Size can't be detected
+1086
+Zeros Tail Is Allowed
+1092
+Stream ID
+1094
+Out Name
+1096
+ArcFileName
+1097
+IsHash
+1099
+User ID
+1100
+Group ID
+1101
+Device Major
+1102
+Device Minor
+1103
+Dev Major
+1104
+Dev Minor
 2331
 Smart extract
 2332
@@ -40,3 +74,91 @@ INI used
 Old OS
 3104
 Color Mode:
+4047
+Ultimate-Fast
+4048
+Ultra-Fast
+4049
+Super-Fast
+4058
+Highest (Ultimate) [-mmax]
+4059
+Adv.Max (Ultimate) [-mmax]
+7504
+CRC checksum for streams and names:
+7715
+WSL
+50000
+%s Setup
+50001
+Destination folder:
+50002
+&Install
+50003
+Cancel
+50004
+Close
+50005
+Select the folder for installation:
+50006
+Do you want to cancel %s installation?
+50007
+Error
+50008
+ERROR:
+50009
+Unsupported command:
+50010
+This installation requires Windows %s.
+50011
+Incorrect path
+50012
+7-Zip is already installed in:\n
+50013
+\n\nInstall the new version in:\n
+50014
+\n\nAfter a successful installation, Setup will remove files installed by the previous version. Other files will be preserved.\n\nContinue?
+50015
+Can't open file\n
+50016
+Can't write output file
+50017
+Updating shell extension...
+50018
+Can't allocate memory for file replacement
+50019
+Can't replace files or schedule replacement
+50020
+Can't close applications or schedule file replacement
+50021
+Can't remove files from the previous installation
+50022
+Restart Windows to complete installation
+50023
+%s is installed
+50024
+Some files could not be replaced while applications were using them.\n\nRestart Windows to complete the installation. Setup has scheduled the replacement and no reinstall is required.
+50025
+Decoder doesn't support this archive
+50026
+Can't allocate required memory
+50027
+CRC error
+50028
+Data error
+50029
+ERROR
+50030
+Can't find 7z archive
+50031
+Setup will restart Windows Explorer to release the shell extension.\n\nContinue?
+50032
+The following applications are using files that Setup must update:
+50033
+\n\nApplications other than Windows Explorer cannot be restarted automatically.\nClose them manually, then click Retry.\n\nCancel defers file replacement until the next Windows restart.
+50034
+\n\nSetup can close and restart these applications automatically.\nUnsaved data in these applications may be lost.\n\nYes: close and restart automatically\nNo: I will close them manually\nCancel: defer replacement until the next Windows restart
+50035
+Unknown application
+50036
+Setup

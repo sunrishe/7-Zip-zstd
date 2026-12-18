@@ -11,6 +11,10 @@ MY_VERSION_INFO(MY_VFT_APP, "7-Zip Installer ZS", "7zipInstall", "7zipInstall.ex
 
 1  ICON "7zip.ico"
 
+IDR_INSTALLER_LANG_EN RCDATA "../../../.github/workflows/smart-extract-lang/en.ttt"
+IDR_INSTALLER_LANG_ZH_CN RCDATA "../../../.github/workflows/smart-extract-lang/zh-cn.txt"
+IDR_INSTALLER_LANG_ZH_TW RCDATA "../../../.github/workflows/smart-extract-lang/zh-tw.txt"
+
 #define xc 184
 #define yc 96
 
