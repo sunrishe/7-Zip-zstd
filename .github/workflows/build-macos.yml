@@ -1,22 +1,43 @@
-name: "macOS Build"
+name: Build macOS
+run-name: ${{ inputs.commit_title || github.workflow }}
 
 on:
   workflow_dispatch:
+    inputs:
+      commit_title:
+        description: Title of the commit that triggered build-all
+        required: false
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  DOTNET_CLI_TELEMETRY_OPTOUT: 1
-  DOTNET_NOLOGO: 1
-  BUNDLE_PATH: "CPP/7zip/Bundles/Alone2"
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  macos-clang:
-    name: macOS Clang ${{ matrix.target }} (${{ matrix.asm_name }})
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+    - uses: actions/checkout@v6
+    - name: Resolve 7-Zip version
+      id: version
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION=$(sed -n 's/.*#define MY_VERSION_NUMBERS[[:space:]]*"\([^"]*\)".*/\1/p' C/7zVersion.h | head -1)
+        if [ -z "$VERSION" ]; then
+          echo "Failed to read MY_VERSION_NUMBERS from C/7zVersion.h" >&2
+          exit 1
+        fi
+        VERSION=$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: macos (${{ matrix.target }})
+    needs: version
+    timeout-minutes: 30
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -24,30 +45,18 @@ jobs:
           - target: arm64
             runner: macos-latest
             makefile: cmpl_mac_arm64.mak
-            asm_name: Clang as
             output_dir: m_arm64
           - target: x64
             runner: macos-26-intel
             makefile: cmpl_mac_x64.mak
-            asm_name: Clang as
             output_dir: m_x64
-
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      BUNDLE_PATH: "CPP/7zip/Bundles/Alone2"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Resolve 7-Zip version
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION=$(sed -n 's/.*#define MY_VERSION_NUMBERS[[:space:]]*"\([^"]*\)".*/\1/p' C/7zVersion.h | head -1)
-          if [ -z "$VERSION" ]; then
-            echo "Failed to read MY_VERSION_NUMBERS from C/7zVersion.h" >&2
-            exit 1
-          fi
-          VERSION=$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        uses: actions/checkout@v6
 
       - name: Normalize line endings
         run: find . -name "*.mak" -exec sed -i '' 's/\r$//' {} \;
@@ -78,15 +87,22 @@ jobs:
           fi
           echo "path=$(pwd)/$BIN_PATH" >> $GITHUB_OUTPUT
 
-      - name: Test binary
+      - name: Test prerequirements (Tcl 8.6)
+        run: |
+          brew install tcl-tk
+          BREW_TCL_BIN="$(brew --prefix tcl-tk)/bin"
+          echo "$BREW_TCL_BIN" >> $GITHUB_PATH
+
+      - name: Test
         run: |
           chmod +x "${{ steps.locate.outputs.path }}"
-          "${{ steps.locate.outputs.path }}" b -md22 -mtic=31 -mmt2 -bt
+          # "${{ steps.locate.outputs.path }}" b -md22 -mtic=31 -mmt2 -bt
+          Z7_PATH="${{ steps.locate.outputs.path }}" tclsh tests/7z-test.tcl -verbose tsem
 
       - name: Package binary
         id: package
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
+          VERSION="${{ needs.version.outputs.version }}"
           PKG_NAME="7z-zstd-mac-${{ matrix.target }}_${VERSION}"
           mkdir -p package
           cp "${{ steps.locate.outputs.path }}" package/7zz
@@ -97,7 +113,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: 7z-zstd-mac-${{ matrix.target }}_${{ steps.version.outputs.version }}
+          name: 7z-zstd-mac-${{ matrix.target }}_${{ needs.version.outputs.version }}
           path: ${{ steps.package.outputs.package }}
           if-no-files-found: error
           retention-days: 7

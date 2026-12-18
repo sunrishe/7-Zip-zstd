@@ -1,0 +1,44 @@
+name: Build all
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - sr/main
+    paths-ignore:
+      - '**.md'
+      - 'DOC/**'
+      - 'COPYING*'
+      - 'LICENSE*'
+      - '.gitignore'
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read triggering commit title
+        id: commit
+        shell: bash
+        env:
+          COMMIT_TITLE: ${{ github.event.head_commit.message }}
+        run: |
+          title="$(printf '%s\n' "$COMMIT_TITLE" | head -n 1 | tr -d '\r')"
+          printf 'title=%s\n' "$title" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch Windows and Linux build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_REF: ${{ github.ref_name }}
+          COMMIT_TITLE: ${{ steps.commit.outputs.title }}
+        run: gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$BUILD_REF" -f "commit_title=$COMMIT_TITLE"
+
+      - name: Dispatch macOS build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_REF: ${{ github.ref_name }}
+          COMMIT_TITLE: ${{ steps.commit.outputs.title }}
+        run: gh workflow run build-macos.yml --repo "$GITHUB_REPOSITORY" --ref "$BUILD_REF" -f "commit_title=$COMMIT_TITLE"
