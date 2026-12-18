@@ -305,7 +305,7 @@ TAR 不能落成本地临时文件，也不能把解压后的完整 TAR 缓存�
 ## File Manager 设置页本地化
 
 - “选项 → 设置”页原先缺少 `2509`–`2513` 的中文翻译，界面显示 `Want ArcHistory`、`Want PathHistory`、`Want CopyHistory`、`Want FolderHistory`、`Use Lowercase Hashes`。
-- 简体与繁体中文各只有一个片段文件（`zh-cn.txt`、`zh-tw.txt`）。语言补丁脚本读取全部条目并按资源 ID 排序，覆盖已有译文，再把新增条目插到官方语言文件中保持 ID 递增的对应位置；不再按界面另拆片段文件。源码、`.rc` 和安装包生成逻辑不写死中文。
+- 英文模板 `en.ttt` 与简繁中文片段（`zh-cn.txt`、`zh-tw.txt`）各只有一个片段文件。语言补丁脚本读取全部条目并按资源 ID 排序，覆盖已有译文，再把新增条目插到官方语言文件中保持 ID 递增的对应位置。新增或调整 Fork 翻译时必须同步更新这三个片段，避免语言设置页把差异显示为 `Extra lines`。源码、`.rc` 和安装包生成逻辑不写死中文。
 - Hash/CRC 菜单标题及其技术缩写保持原样。
 - 回归测试：`tests/test-smart-extract-lang.ps1`。
 

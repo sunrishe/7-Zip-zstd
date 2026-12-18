@@ -56,7 +56,8 @@ function Get-LangLineInfo {
   return $info.ToArray()
 }
 
-foreach ($fragmentFile in Get-ChildItem -LiteralPath $fragmentDir -File -Filter "*.txt") {
+foreach ($fragmentFile in Get-ChildItem -LiteralPath $fragmentDir -File |
+    Where-Object { $_.Extension -in '.txt', '.ttt' }) {
   $targetFile = Join-Path $LangDir $fragmentFile.Name
   if (-not (Test-Path -LiteralPath $targetFile)) {
     throw "Language file not found: $targetFile"

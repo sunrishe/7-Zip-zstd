@@ -22,7 +22,7 @@ function Write-LangFixture {
     $text += "2900`n2900 item`n"
   }
 
-  foreach ($name in @("zh-cn.txt", "zh-tw.txt")) {
+  foreach ($name in @("en.ttt", "zh-cn.txt", "zh-tw.txt")) {
     [System.IO.File]::WriteAllText(
         (Join-Path $Dir $name), $text, $utf8)
   }
@@ -31,7 +31,7 @@ function Write-LangFixture {
 function Assert-LangPatch {
   param([string] $Dir)
 
-  foreach ($name in @("zh-cn.txt", "zh-tw.txt")) {
+  foreach ($name in @("en.ttt", "zh-cn.txt", "zh-tw.txt")) {
     $path = Join-Path $Dir $name
     $text = [System.IO.File]::ReadAllText($path, $utf8)
     $expectedIds = @(2331..2336) + @(2338..2341) + @(2509..2513)
@@ -72,7 +72,7 @@ function Assert-LangPatch {
 try {
   $fragmentNames = @(Get-ChildItem -LiteralPath $fragmentDir -File |
       Sort-Object Name | ForEach-Object { $_.Name })
-  if (($fragmentNames -join ",") -ne "zh-cn.txt,zh-tw.txt") {
+  if (($fragmentNames -join ",") -ne "en.ttt,zh-cn.txt,zh-tw.txt") {
     throw "Expected one language fragment per language file, got: $($fragmentNames -join ', ')"
   }
 
@@ -82,12 +82,12 @@ try {
   & $patchScript -LangDir $langDir
   Assert-LangPatch -Dir $langDir
 
-  $first = foreach ($name in @("zh-cn.txt", "zh-tw.txt")) {
+  $first = foreach ($name in @("en.ttt", "zh-cn.txt", "zh-tw.txt")) {
     [System.IO.File]::ReadAllText(
         (Join-Path $langDir $name), $utf8)
   }
   & $patchScript -LangDir $langDir
-  $second = foreach ($name in @("zh-cn.txt", "zh-tw.txt")) {
+  $second = foreach ($name in @("en.ttt", "zh-cn.txt", "zh-tw.txt")) {
     [System.IO.File]::ReadAllText(
         (Join-Path $langDir $name), $utf8)
   }
